@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {Match,W,M,STRIKER,DRIVE}=require('../match');
+const {Match,W,M,STRIKER,DRIVE,RULES}=require('../match');
 const Season=require('../season');
 
 function setup({side=0,depth=400,teams=[1,0],difficulty=1,random=()=>.5}={}){
@@ -107,6 +107,30 @@ test('a real long curving special is tracked, with no instant save before contac
   assert.equal(m.sides[1].saves,1)
 });
 
+test('teammates drive early with space, but rush a tap under a block or at the goalmouth',()=>{
+  function attempt({rules=RULES,side=0,hold=.27,gap=160,mark=55,power=20,id=5}={}){
+    const m=new Match({rules,random:()=>.5});
+    m.phase='play';
+    const p=m.rosters[side][id],dir=side?-1:1;
+    for(const q of m.players)q.y=20;
+    Object.assign(p,{x:side?gap:W-gap,y:M});
+    Object.assign(m.rosters[1-side][2],{x:p.x+dir*mark,y:M});
+    m.possess(p);p.hold=hold;m.sides[side].power=power;
+    m.cpu(p,1/120);
+    return [m.ball.tier,m.sides[side].power]
+  }
+  assert.deepEqual(attempt(),['drive',26]);
+  assert.deepEqual(attempt({id:4}),['drive',26]);
+  assert.deepEqual(attempt({hold:.23}),[null,20]);
+  assert.deepEqual(attempt({mark:19}),['normal',26]);
+  assert.deepEqual(attempt({gap:52}),['normal',26]);
+  assert.deepEqual(attempt({power:100}),['drive',100]);
+  assert.deepEqual(attempt({power:100,hold:.65}),['special',0]);
+  assert.deepEqual(attempt({side:1}),['normal',26]);
+  assert.deepEqual(attempt({side:1,hold:.55}),['drive',26]);
+  for(const rules of [1,2])assert.deepEqual(attempt({rules}),['normal',26])
+});
+
 test('older league replays and unfinished games retain their original match rules',()=>{
   const options={teams:[1,12],difficulty:1,duration:60};
   // Recorded with the pre-pressure engine, before input logs carried a rules number.
@@ -118,6 +142,9 @@ test('older league replays and unfinished games retain their original match rule
   const resumed=new Season.Session(options,partial.save());
   for(let i=4000;i<8708;i++)resumed.tick({x:0,y:0});
   assert.deepEqual(resumed.match.sides,archive.match.sides);
+  const previous=new Season.Session(options,{...log,rules:2});
+  assert.equal(previous.save().rules,2);
+  assert.deepEqual(previous.highlights.goals.map(g=>[g.at,g.shot]),[[45,'红叶闪射']]);
   const fresh=new Season.Session(options);
-  assert.equal(fresh.save().rules,2);assert.equal(new Season.Session(options,fresh.save()).match.rules,2)
+  assert.equal(fresh.save().rules,RULES);assert.equal(new Season.Session(options,fresh.save()).match.rules,RULES)
 });

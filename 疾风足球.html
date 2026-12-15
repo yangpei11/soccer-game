@@ -696,6 +696,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
+  const RULES=3,MARKED=.35;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -727,7 +728,7 @@ const Football=(()=>{
       feints:FEINT_MAX,feintCD:0,pendingKick:false,...Object.fromEntries(timers.map(s=>[s,0]))}
   }
   class Match{
-    constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=2}={}){
+    constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=RULES}={}){
       this.rules=rules;
       this.clubs=teams.map(i=>clubs[i]);this.difficulty=difficulty;this.notify=notify;this.random=random;
       this.kits=uniforms(this.clubs);
@@ -1187,7 +1188,11 @@ const Football=(()=>{
           const shootEarly=pressed&&central&&gap<BOX.depth+extra+skill*11;
           if(gap<148+skill*26+(p.profile.shot-70)*.85||shootEarly||(gap<236&&close<39)){
             const aim=this.random()<.35+skill*.21?(this.rosters[1-s][0].y>M?-1:1):0;
-            if(!power&&p.hold>.45)p.charge=DRIVE;
+            // Teammates often finish a pass on their first decision (.26 or .38 s).
+            // Count that preparation toward a drive without delaying a hurried shot.
+            const quickDrive=this.rules>=3&&this.sides[s].human&&p.hold>=DRIVE&&p.hold<=.45&&
+              gap>=80&&this.shotPressure(p)<MARKED;
+            if(!power&&(p.hold>.45||quickDrive))p.charge=DRIVE;
             this.shoot(p,aim,power);
           }else if(p.role!=='back'&&close>42&&close<88&&p.feints&&(guard.x-p.x)*dir>8&&this.random()<.12+skill*.1){
             this.feint(p);return empty()
@@ -1533,7 +1538,7 @@ const Football=(()=>{
     }
     end(){this.phase='end';this.notify('end')}
   }
-  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RADIUS,clamp,slideReach};
+  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,RADIUS,clamp,slideReach};
 })();
 if(typeof module!=='undefined')module.exports=Football;
 
@@ -1541,7 +1546,7 @@ if(typeof module!=='undefined')module.exports=Football;
 <script>
 'use strict';
 const Season=(()=>{
-  const {clubs,rosterFor,Match}=typeof module!=='undefined'?require('./match'):Football;
+  const {clubs,rosterFor,Match,RULES}=typeof module!=='undefined'?require('./match'):Football;
   const size=clubs.length,rounds=2*(size-1),dt=1/120,fps=30;
   const storageKey='turboLeague.v1';
   const randomSeed=()=>Math.floor(Math.random()*4294967296);
@@ -1625,7 +1630,7 @@ const Season=(()=>{
   function validLog(log){
     if(log===null)return true;
     if(!log||!integer(log.seed,4294967295)||!Array.isArray(log.runs)||
-      (log.rules!==undefined&&![1,2].includes(log.rules)))return false;
+      (log.rules!==undefined&&(!integer(log.rules,RULES)||log.rules<1)))return false;
     let steps=0;
     return log.runs.every(row=>{
       if(!Array.isArray(row)||row.length!==4)return false;
@@ -1686,7 +1691,7 @@ const Season=(()=>{
       this.seed=log?.seed??randomSeed();this.runs=[];this.highlights=new Highlights();
       // A log without a rules version was recorded before the defending update.
       // Keep that match on its original rules, including when resuming mid-game.
-      const rules=log?.rules??(log?.runs.length?1:2);
+      const rules=log?.rules??(log?.runs.length?1:RULES);
       this.match=new Match({...options,random:generator(this.seed),rules});
       this.match.notify=(e,p)=>{
         if(e!=='kickoff'&&e!=='end')this.highlights.events.push([e,this.match.players.indexOf(p)]);
@@ -2865,7 +2870,7 @@ const Graphics=(()=>{
   }
   function event(e,p){
     audio.sound(e);view.emit(e,p,match);
-    if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=.35){
+    if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=Football.MARKED){
       message(p===match.hero?'射门受到干扰！':p.team?'我方干扰了射门！':'队友射门受阻！')
     }
     switch(e){
@@ -2916,7 +2921,7 @@ const Graphics=(()=>{
     if(special<=0)$('#special').hidden=true;
     if(signalTime<=0){
       const p=match.hero;
-      const marked=match.phase==='play'&&match.ball.owner===p&&(p.charge||Football.W-p.x<450)&&match.shotPressure(p)>=.35;
+      const marked=match.phase==='play'&&match.ball.owner===p&&(p.charge||Football.W-p.x<450)&&match.shotPressure(p)>=Football.MARKED;
       signal.hidden=!marked;
       if(marked&&signal.textContent!=='贴防中 · 射门受限')signal.textContent='贴防中 · 射门受限'
     }

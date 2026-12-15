@@ -133,6 +133,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
+  const RULES=3,MARKED=.35;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -164,7 +165,7 @@ const Football=(()=>{
       feints:FEINT_MAX,feintCD:0,pendingKick:false,...Object.fromEntries(timers.map(s=>[s,0]))}
   }
   class Match{
-    constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=2}={}){
+    constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=RULES}={}){
       this.rules=rules;
       this.clubs=teams.map(i=>clubs[i]);this.difficulty=difficulty;this.notify=notify;this.random=random;
       this.kits=uniforms(this.clubs);
@@ -624,7 +625,11 @@ const Football=(()=>{
           const shootEarly=pressed&&central&&gap<BOX.depth+extra+skill*11;
           if(gap<148+skill*26+(p.profile.shot-70)*.85||shootEarly||(gap<236&&close<39)){
             const aim=this.random()<.35+skill*.21?(this.rosters[1-s][0].y>M?-1:1):0;
-            if(!power&&p.hold>.45)p.charge=DRIVE;
+            // Teammates often finish a pass on their first decision (.26 or .38 s).
+            // Count that preparation toward a drive without delaying a hurried shot.
+            const quickDrive=this.rules>=3&&this.sides[s].human&&p.hold>=DRIVE&&p.hold<=.45&&
+              gap>=80&&this.shotPressure(p)<MARKED;
+            if(!power&&(p.hold>.45||quickDrive))p.charge=DRIVE;
             this.shoot(p,aim,power);
           }else if(p.role!=='back'&&close>42&&close<88&&p.feints&&(guard.x-p.x)*dir>8&&this.random()<.12+skill*.1){
             this.feint(p);return empty()
@@ -970,6 +975,6 @@ const Football=(()=>{
     }
     end(){this.phase='end';this.notify('end')}
   }
-  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RADIUS,clamp,slideReach};
+  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,RADIUS,clamp,slideReach};
 })();
 if(typeof module!=='undefined')module.exports=Football;

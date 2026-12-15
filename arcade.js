@@ -381,7 +381,7 @@
   }
   function event(e,p){
     audio.sound(e);view.emit(e,p,match);
-    if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=.35){
+    if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=Football.MARKED){
       message(p===match.hero?'射门受到干扰！':p.team?'我方干扰了射门！':'队友射门受阻！')
     }
     switch(e){
@@ -432,7 +432,7 @@
     if(special<=0)$('#special').hidden=true;
     if(signalTime<=0){
       const p=match.hero;
-      const marked=match.phase==='play'&&match.ball.owner===p&&(p.charge||Football.W-p.x<450)&&match.shotPressure(p)>=.35;
+      const marked=match.phase==='play'&&match.ball.owner===p&&(p.charge||Football.W-p.x<450)&&match.shotPressure(p)>=Football.MARKED;
       signal.hidden=!marked;
       if(marked&&signal.textContent!=='贴防中 · 射门受限')signal.textContent='贴防中 · 射门受限'
     }

@@ -82,6 +82,9 @@ test('from either flank K leads a forward into the box and the runner receives i
     assert.equal(m.cross,null);
     for(let j=0;j<160&&!m.ball.owner;j++)m.tick(dt);
     assert.equal(m.ball.owner,q);assert.ok(events.includes('cross'));assert.equal(m.hero,p)
+    for(let j=0;j<54&&!m.ball.shot;j++)m.tick(dt);
+    assert.equal(m.ball.last,q);assert.equal(m.ball.tier,'drive');
+    assert.ok(q.hold<.45);assert.ok(events.includes('drive'))
   }
 });
 test('different AI forwards aim for separate spaces, and a winger can cross to 1P',()=>{
