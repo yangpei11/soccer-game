@@ -225,8 +225,25 @@
     if(data){season=Season.parse(data);saveState='已读取本地存档'}
   }catch{saveState='本地存档读取失败，可导入备份'}
   refreshLeague();
+  function syncState(text){
+    saveState=text;
+    for(const el of all('[data-sync]')){
+      el.textContent=text;el.classList.toggle('sync-alert',!!account.current?.pending)
+    }
+  }
+  const syncLabel=()=>'<span data-sync aria-live="polite">'+saveState+'</span>';
+  const account=leagueAccount({
+    getSeason:()=>season,exportSave:download,report:syncState,
+    switchSeason(next,status){
+      season=next;candidate=null;draft=null;session=null;match=null;
+      saveState=status;refreshLeague();show('home');select(1,false)
+    }
+  });
   function persist(){
     if(!season)return;
+    if(account.current){
+      account.current.save(JSON.stringify(season));refreshLeague();return
+    }
     try{
       localStorage.setItem(Season.storageKey,JSON.stringify(season));
       saveState='已保存到本机'
@@ -271,9 +288,10 @@
   function acceptSeason(){
     season=candidate;candidate=null;persist();hub(true)
   }
-  function saves(note=saveState){
+  function saves(){
     show('saves','联赛存档','<p>'+clubTag(season.club)+'　<em>'+season.results.length+' / '+Season.rounds+' 轮</em></p>'+
-      '<p class="tip">'+note+'</p>'+button('保存进度','save')+button('导出备份','export')+
+      '<p class="tip">'+syncLabel()+'</p>'+button('保存进度','save')+button('导出备份','export')+
+      button(account.current?.conflict?'选择联赛进度':'联赛云存档','account')+
       button('导入存档','import')+button('新建联赛','newSeason')+button('返回联赛','back'))
   }
   function download(){
@@ -317,7 +335,7 @@
       '<div class="board">'+tableHtml+'</div><div class="league-actions">'+
       (next?button(season.pending?'继续比赛':'开始比赛','playRound')+button('球员属性','roster'):button('新建联赛','newSeason'))+
       (season.last?button('上场回放','lastReplay'):'')+button('存档管理','saves')+'</div>'+
-      '<p class="tip">'+level[season.difficulty]+' · '+season.duration/60+' 分钟　　'+saveState+(coarse?'':'　　← → 翻页　↑ ↓ 选择　Esc 主菜单')+'</p>')
+      '<p class="tip">'+level[season.difficulty]+' · '+season.duration/60+' 分钟　　'+syncLabel()+(coarse?'':'　　← → 翻页　↑ ↓ 选择　Esc 主菜单')+'</p>')
   }
   function turnPage(delta){
     const n=tab==='table'?2:Season.rounds;
@@ -334,7 +352,7 @@
   function pause(){
     checkpoint();
     show('pause','比赛暂停',button('继续比赛','resume')+button('操作指南','guide')+button('球员属性','roster')+
-      (mode==='league'?button('保存并退出','toHub')+'<p class="tip">'+saveState+'</p>':
+      (mode==='league'?button('保存并退出','toHub')+'<p class="tip">'+syncLabel()+'</p>':
       button('重新比赛','start')+button('返回主菜单','home')))
   }
   function end(){
@@ -349,7 +367,7 @@
       stat(a.shots,'射门',b.shots)+stat(a.tackles,'抢断',b.tackles)+stat(a.saves,'扑救',b.saves)+stat(pct+'%','控球率',100-pct+'%')+
       (mode==='league'?button('查看积分榜','toHub'):next?button('下一场','next'):cup&&victory?button('再次挑战','first'):button('再来一场','start'))+
       (count?button('进球回放 × '+count,'highlights'):'<p class="tip">本场没有进球</p>')+
-      (mode==='league'?'<p class="tip">'+saveState+'</p>':button('返回主菜单','home')))
+      (mode==='league'?'<p class="tip">'+syncLabel()+'</p>':button('返回主菜单','home')))
   }
   function announce(big,small){
     $('#callout strong').textContent=big;$('#callout span').textContent=small;$('#callout').hidden=false
@@ -571,6 +589,7 @@
     if(name==='fullscreen'){fullscreen();return}
     audio.sound(['back','home'].includes(name)?'back':'ok');
     switch(name){
+      case 'account':account.show();break;
       case 'cup':case 'quick':mode=name;setup();break;
       case 'league':mode='league';if(season)hub(true);else newSeason();break;
       case 'newSeason':newSeason();break;
@@ -623,6 +642,7 @@
     audio.start()
   });
   document.addEventListener('pointermove',e=>{
+    if(account.open)return;
     if(screen==='play'||e.pointerType!=='mouse')return;
     const el=e.target.closest('.arcade,.team,.setting');if(!el)return;
     const i=list().indexOf(el);if(i>=0&&cursor!==i)select(i)
@@ -636,6 +656,7 @@
     if(el.dataset.delta)adjust(+el.dataset.row,+el.dataset.delta)
   });
   window.addEventListener('keydown',e=>{
+    if(account.open)return;
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const k=e.code;
     if(!controls.has(k)&&!['KeyV','KeyF','KeyP','Enter','NumpadEnter','Escape'].includes(k))return;

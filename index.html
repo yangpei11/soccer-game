@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#081840">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a225e'/%3E%3Cpath fill='%23ffdf51' d='M17 3H26L19 13H27L8 30L13 18H5Z'/%3E%3C/svg%3E">
 <title>疾风足球 · Turbo Strikers</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,6 +14,10 @@
     <section id="home" aria-label="主菜单">
       <img id="cover" src="assets/summer.png" alt="" draggable="false">
       <canvas id="sparks" width="640" height="360"></canvas>
+      <button id="account" data-do="account" title="联赛云存档">
+        <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 16H6A4.5 4.5 0 0 1 6 7a6.4 6.4 0 0 1 12 0 4.5 4.5 0 0 1 0 9h-1M8 12l4-4 4 4m-4-4v11"/></svg>
+        <span>登录 / 注册</span>
+      </button>
       <h1><canvas id="logo" width="320" height="122" aria-label="疾风足球 · Turbo Strikers">疾风足球</canvas></h1>
       <nav id="choices">
         <button class="arcade current" data-do="cup"><i data-icon="cup"></i>疾风杯赛</button>
@@ -75,6 +80,8 @@
 <script src="art.js"></script>
 <script src="match.js"></script>
 <script src="season.js"></script>
+<script src="cloud.js"></script>
+<script src="account.js"></script>
 <script src="render.js"></script>
 <script src="arcade.js"></script>
 </body>

@@ -335,3 +335,48 @@ time.low { color:#ff6542 }
 @media (min-aspect-ratio:11/6) {
   #panel.hub,#panel.newSeason { scale:.89 }
 }
+
+/* Account controls share the title screen's blue panels and yellow selection. */
+#account {
+  position:absolute;left:2.1cqw;top:3.2cqh;height:3.6cqw;padding:0 .9em;
+  display:flex;align-items:center;gap:.54em;background:#061b62e6;border:.16cqw solid #a4daff;
+  box-shadow:0 .19cqw #06174b;border-radius:.52cqw;font-size:1.38cqw;letter-spacing:.05em
+}
+#account svg { width:1.45em;color:#ffdf51 }
+#account span { max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+#account:hover,#account:focus-visible { background:#144ec7;color:#ffe04b;border-color:white }
+#accountBox {
+  --unit:clamp(14px,min(1.52vw,2.55dvh),20px);
+  width:min(24em,93vw);max-height:94dvh;padding:0;border:.16em solid #a1e7ff;
+  box-shadow:0 0 0 .26em #081544,0 .45em 0 .26em #050f36;border-radius:.52em;
+  background:#0a225e;color:white;text-align:center;font-size:var(--unit);
+  overflow:auto;touch-action:pan-y;overscroll-behavior:contain
+}
+#accountBox::backdrop { background:#020e35bf }
+#accountBox header { margin:0;border-width:.14em }
+#accountBox h2 { line-height:2.9;font-size:1.26em }
+#accountBox header button { position:absolute;right:.6em;line-height:1.7em;width:1.7em;font-size:1.35em }
+#accountBox section { padding:1em 1.5em 1.35em }
+#accountBox p { font-size:.94em;margin:0 0 .85em;color:#c9e3ff;line-height:1.55;font-weight:650;overflow-wrap:anywhere }
+#accountBox strong { color:#ffe04b }
+#accountBox label { display:block;text-align:left;margin-bottom:.78em;font-size:.94em }
+#accountBox input {
+  display:block;font:600 max(16px,1em) system-ui;width:100%;margin-top:.34em;
+  background:#06153e;border:.12em solid #6099ec;border-radius:.35em;color:white;
+  padding:.65em;user-select:text;-webkit-user-select:text;touch-action:auto
+}
+#accountBox input:focus { border-color:#ffdc42;outline:none }
+#accountBox input::placeholder { color:#96b6e2 }
+#accountBox .action { width:100%;font-size:1.08em;letter-spacing:.12em;height:2.85em;margin:.6em auto 0 }
+#accountBox .action:before { inset:3px;box-shadow:inset 0 -.25em #ec7a0b,inset 0 0 0 .1em #fffac0 }
+#accountBox .minor { margin:.9em auto 0;padding:.3em .55em;color:#9deeff;font-size:.96em }
+#accountBox .minor:hover { color:white;text-decoration:underline }
+#accountBox button:disabled { opacity:.6;cursor:wait }
+#accountBox [role=status]:empty { display:none }
+#accountBox [role=status] { color:#ffdf64 }
+#panel .sync-alert { color:#ffe662 }
+@media (orientation:portrait) {
+  #account { top:2.4dvh;left:4cqw;height:9.6cqw;font-size:3.7cqw;border-width:.45cqw;border-radius:1.3cqw }
+  #account span { max-width:11em }
+  #accountBox { --unit:clamp(16px,4.3vw,20px) }
+}

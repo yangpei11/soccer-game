@@ -8,3 +8,6 @@ coverage/
 .env.*
 !.env.example
 疾风联赛-*.json
+
+# Local checkout for the separate Sites deployment
+/.sites-cloud/
