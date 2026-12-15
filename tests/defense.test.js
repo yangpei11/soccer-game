@@ -196,9 +196,10 @@ test('a fooled presser is relieved, then a cross-field pass brings the other wid
   assert.ok(m.defense[1].cover!==backs[3])
 });
 
-test('with equal chances the stopper tackles while the sweeper stays on his feet',()=>{
-  for(const id of [2,3]){
-    const {m,carrier,place}=attack({random:()=>.70});
+test('the stopper commits more readily than the sweeper against both AI and 1P',()=>{
+  for(const [manual,roll] of [[false,.70],[true,.37]])for(const id of [2,3]){
+    const {m,carrier,place}=attack({random:()=>roll});
+    if(!manual)m.hero=null;
     const back=place(m.rosters[1][id],252,0);
     m.closeDown(back,carrier,1,true,()=>run);
     assert.equal(back.slide>0,id===2)

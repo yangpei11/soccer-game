@@ -1,6 +1,6 @@
 'use strict';
 const Season=(()=>{
-  const {clubs,rosterFor,Match}=typeof module!=='undefined'?require('./match'):Football;
+  const {clubs,rosterFor,Match,RULES}=typeof module!=='undefined'?require('./match'):Football;
   const size=clubs.length,rounds=2*(size-1),dt=1/120,fps=30;
   const storageKey='turboLeague.v1';
   const randomSeed=()=>Math.floor(Math.random()*4294967296);
@@ -84,7 +84,7 @@ const Season=(()=>{
   function validLog(log){
     if(log===null)return true;
     if(!log||!integer(log.seed,4294967295)||!Array.isArray(log.runs)||
-      (log.rules!==undefined&&![1,2].includes(log.rules)))return false;
+      (log.rules!==undefined&&(!integer(log.rules,RULES)||log.rules===0)))return false;
     let steps=0;
     return log.runs.every(row=>{
       if(!Array.isArray(row)||row.length!==4)return false;
@@ -145,7 +145,7 @@ const Season=(()=>{
       this.seed=log?.seed??randomSeed();this.runs=[];this.highlights=new Highlights();
       // A log without a rules version was recorded before the defending update.
       // Keep that match on its original rules, including when resuming mid-game.
-      const rules=log?.rules??(log?.runs.length?1:2);
+      const rules=log?.rules??(log?.runs.length?1:RULES);
       this.match=new Match({...options,random:generator(this.seed),rules});
       this.match.notify=(e,p)=>{
         if(e!=='kickoff'&&e!=='end')this.highlights.events.push([e,this.match.players.indexOf(p)]);

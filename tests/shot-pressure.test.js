@@ -119,5 +119,5 @@ test('older league replays and unfinished games retain their original match rule
   for(let i=4000;i<8708;i++)resumed.tick({x:0,y:0});
   assert.deepEqual(resumed.match.sides,archive.match.sides);
   const fresh=new Season.Session(options);
-  assert.equal(fresh.save().rules,2);assert.equal(new Season.Session(options,fresh.save()).match.rules,2)
+  assert.equal(fresh.save().rules,3);assert.equal(new Season.Session(options,fresh.save()).match.rules,3)
 });

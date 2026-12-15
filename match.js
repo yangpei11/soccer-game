@@ -131,6 +131,7 @@ const Football=(()=>{
   ];
   // Scale player movement independently of the clock, shot velocity and input timing.
   const PACE=.8;
+  const RULES=3,FIRST_TOUCH=.30;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
@@ -143,13 +144,13 @@ const Football=(()=>{
   }
   const bootLength=q=>BOOT+(q.profile.defense-65)*.075;
   const slideReach=q=>bootLength(q)*clamp((SLIDE-q.slide)/.11,0,1);
-  function slideTouches(q,b){
+  function slideTouches(q,b,tolerance=TOUCH){
     const [ux,uy]=unit(q.vx,q.vy);
     const dx=b.x-q.x,dy=b.y-q.y;
     const along=dx*ux+dy*uy;
     if(along<0)return false;
     const foot=Math.min(slideReach(q),along);
-    return Math.hypot(dx-foot*ux,dy-foot*uy)<=TOUCH
+    return Math.hypot(dx-foot*ux,dy-foot*uy)<=tolerance
   }
   // Distance in pitch units for shot power to drop by half. No clock-based decay.
   const HALF_POWER={normal:620,drive:620,special:1140};
@@ -161,10 +162,10 @@ const Football=(()=>{
     const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
     return {team,id,role,back:backStyles[id],home:x,lane:y,x:team?W-x:x,y:M+y,z:0,vx:0,vy:0,vz:0,dir:direction(team),run:0,
       speed:0,charge:0,hold:0,dash:0,sprintCD:0,feint:null,impact:null,carry:null,
-      feints:FEINT_MAX,feintCD:0,pendingKick:false,...Object.fromEntries(timers.map(s=>[s,0]))}
+      feints:FEINT_MAX,feintCD:0,pendingKick:false,pendingAim:0,...Object.fromEntries(timers.map(s=>[s,0]))}
   }
   class Match{
-    constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=2}={}){
+    constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=RULES}={}){
       this.rules=rules;
       this.clubs=teams.map(i=>clubs[i]);this.difficulty=difficulty;this.notify=notify;this.random=random;
       this.kits=uniforms(this.clubs);
@@ -196,13 +197,20 @@ const Football=(()=>{
       }
       return best;
     }
+    assisted(p){return this.rules>=3&&p===this.hero}
+    incomingPass(p){
+      const b=this.ball;
+      return this.assisted(p)&&!b.owner&&b.target===p&&b.last.team===p.team
+    }
     possess(p){
       const b=this.ball;
       this.cross=null;
+      const receiving=this.incomingPass(p)&&b.last!==p;
+      if(receiving&&b.firstTouch!=null){p.pendingKick=true;p.pendingAim=b.firstTouch}
       if(b.target&&b.last.team===p.team&&b.last!==p){this.gain(p.team,13);this.sides[p.team].passes++;this.notify('receive',p)}
-      if(b.owner){b.owner.charge=0;b.owner.feint=null;b.owner.pendingKick=false}
-      Object.assign(b,{owner:p,last:p,z:0,vx:0,vy:0,vz:0,age:0,target:null,...clearShot()});
-      p.hold=0;p.charge=0;p.immune=Math.max(.38,p.immune);p.dir=direction(p.team);
+      if(b.owner){b.owner.charge=0;b.owner.feint=null;b.owner.pendingKick=false;b.owner.pendingAim=0}
+      Object.assign(b,{owner:p,last:p,z:0,vx:0,vy:0,vz:0,age:0,target:null,firstTouch:null,...clearShot()});
+      p.hold=0;p.charge=0;p.immune=Math.max(receiving?.64:.38,p.immune);p.dir=direction(p.team);
       if(p===this.hero||p.team===1)this.request=0;
       this.attach(p);
     }
@@ -220,7 +228,7 @@ const Football=(()=>{
       const b=this.ball,[ux,uy]=unit(dx,dy);
       this.cross=null;
       Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,originX:b.x,originY:b.y,originZ:b.z});
-      p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;
+      p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;p.pendingAim=0;
     }
     planCross(){
       const carrier=this.ball.owner;
@@ -313,14 +321,19 @@ const Football=(()=>{
       const keeper=this.rosters[1-team][0];
       const y=aim?Math.sign(aim):keeper.y>M?-1:1;
       const shooting=p.profile.shot,pressure=this.shotPressure(p);
-      const spread=5+(100-shooting)*.38+pressure*(80+(100-shooting)*.55);
-      const target=M+y*(aim?45:33)*(1-.42*pressure)+(this.random()-.5)*spread;
+      // Help the controlled striker finish in and around the box. Fade out the
+      // adjustment before long range and keep the original special-shot trajectory.
+      const finish=this.assisted(p)&&!magic?1-ease((Math.abs(gx-p.x)-BOX.depth)/150):0;
+      const disruption=pressure*(1-.34*finish);
+      const spread=5+(100-shooting)*.38+disruption*(80+(100-shooting)*.55);
+      const placement=aim?45+5*finish:33+8*finish;
+      const target=M+y*placement*(1-.42*disruption)+(this.random()-.5)*spread;
       const charged=p.charge>=DRIVE;
       const name=magic?this.clubs[team].effect:null;
       const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):(charged?398:338)+(p.dash?37:0);
-      const speed=baseSpeed*(1+(shooting-75)*.002)*(1-.24*pressure);
+      const speed=baseSpeed*(1+(shooting-75)*.002)*(1-.24*disruption)*(1+.07*finish);
       const tier=magic?'special':charged?'drive':'normal';
-      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*(p.dash?1.2:1)*(1-.44*pressure);
+      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*(p.dash?1.2:1)*(1-.44*disruption);
       p.dir=dir;this.attach(p);
       const d=Math.hypot(target-b.y,gx-b.x),flight=Math.max(.06,d/speed);
       const vz=clamp((16-b.z)/flight+202*flight,0,charged?94:155);
@@ -394,7 +407,7 @@ const Football=(()=>{
       this.notify('feint',p);
       // Only one approaching defender can buy the dummy. No invulnerability window.
       const q=this.nearest(1-p.team,p),range=dist(q,p);
-      if(q!==this.hero&&available(q)&&range>=26&&range<=92&&(q.x-p.x)*dir>5){
+      if(q!==this.hero&&available(q)&&range>=(this.assisted(p)?19:26)&&range<=92&&(q.x-p.x)*dir>5){
         const skill=q.team?this.difficulty:1;
         const deception=(p.profile.dribble-q.profile.defense)*.0025;
         if(this.random()<clamp([.96,.81,.57][skill]+deception,.1,.98)){
@@ -444,11 +457,15 @@ const Football=(()=>{
       if(p===b.owner){
         if(k.pass)this.pass(p,k);
         else if(k.shoot||p.pendingKick||p.charge>0){
+          const aim=k.y||p.pendingAim;
           p.pendingKick=false;
           if(k.held)p.charge+=dt;
           const ready=this.sides[p.team].power>=100&&p.charge>=SPECIAL;
-          if(!k.held||ready||p.charge>=.79)this.shoot(p,k.y,ready)
+          if(!k.held||ready||p.charge>=.79)this.shoot(p,aim,ready)
         }
+      }else if(this.incomingPass(p)){
+        // Queue the shot on this pass only. An interception must cancel the intent.
+        if((k.shoot||k.held)&&b.flight-b.age<=FIRST_TOUCH)b.firstTouch=k.y||b.firstTouch||0
       }else if(k.shoot&&!this.block&&b.owner?.team!==p.team){
         if(!b.owner&&!b.shot&&dist(p,b)<29&&Math.abs(p.z-b.z)<22){this.possess(p);this.shoot(p,k.y)}
         else if(!p.z)this.tackle(p,k)
@@ -568,14 +585,16 @@ const Football=(()=>{
         if(range>23&&carrier.speed>55&&goalDistance(p.team,carrier.x)<W/2)this.dash(p);
         return go(clamp(x+carrier.dir*17,8,W-8),clamp(y+side*17,4,H-4))
       }
-      if(range<53&&!p.tackleCD&&!p.decision&&carrier.immune<.12){
+      const manual=this.assisted(carrier);
+      if(range<(manual?43:53)&&!p.tackleCD&&!p.decision&&carrier.immune<.12){
         const t=clamp((range-17)/Math.max(70,145-away),.055,.25);
         const reachable=Math.hypot(ball.x-p.x+carrier.vx*t,ball.y-p.y+carrier.vy*t)<bootLength(p)+TOUCH+137*t;
         if(reachable){
-          const exposed=carrier.dash>0||carrier.charge>.12;
+          const exposed=!manual&&(carrier.dash>0||carrier.charge>.12);
           const chance=urgent ? .53+skill*.16+(exposed ? .12 : 0) : .22+skill*.21;
-          p.decision=urgent ? .17 : .33;
-          if(this.random()<chance+(p.back?.tackle||0)+(p.profile.press-65)*.004)this.tackle(p,empty(),t*(.52+skill*.18))
+          const intent=chance+(p.back?.tackle||0)+(p.profile.press-65)*.004;
+          p.decision=urgent?(manual?.28:.17):.33;
+          if(this.random()<intent*(manual?.52:1))this.tackle(p,empty(),t*(.52+skill*.18))
         }
       }
       return go(clamp(x,8,W-8),clamp(y,4,H-4))
@@ -710,15 +729,16 @@ const Football=(()=>{
     }
     knock(p,vx,vy,delay,impact=null){
       p.vx=vx;p.vy=vy;p.stun=delay;p.charge=p.slide=p.fooled=0;p.vz=72;
-      p.feint=null;p.pendingKick=false;
+      p.feint=null;p.pendingKick=false;p.pendingAim=0;
       p.impact=impact;
       if(!impact)this.notify('hit',p)
     }
     contest(){
       const b=this.ball,p=b.owner;
       if(!p||p.z>6||!p.id)return;
+      const manual=this.assisted(p);
       for(const q of this.players){
-        if(q.team===p.team||q.stun||q.z>9||q.wait)continue;
+        if(q.team===p.team||q.stun||q.z>9||q.wait||manual&&q.fooled)continue;
         const sliding=q.slide>0,range=dist(q,p);
         if(!sliding&&range>(q.id?13+(q.profile.press-60)*.05:20))continue;
         if(screened(p,q,b)){
@@ -731,8 +751,8 @@ const Football=(()=>{
         if(p.immune)continue;
         if(p.dash&&p.speed>120*PACE&&!sliding&&q.id){this.knock(q,p.vx*.6,p.vy*.6,.45);continue}
         if(!sliding&&q.id&&(!q.profile.press||q.tackleCD))continue;
-        const reach=q.id?16+(q.profile.defense-p.profile.dribble)*.05:23;
-        const reachable=sliding?slideTouches(q,b):dist(q,b)<=reach;
+        const reach=q.id?16+(q.profile.defense-p.profile.dribble)*.05-(manual?3:0):23;
+        const reachable=sliding?slideTouches(q,b,manual?RADIUS:TOUCH):dist(q,b)<=reach;
         if(!reachable)continue;
         this.knock(p,q.vx*.65,q.vy*.65,sliding?.8:.39);
         q.slide=0;q.vx*=.4;q.vy*=.4;
@@ -970,6 +990,6 @@ const Football=(()=>{
     }
     end(){this.phase='end';this.notify('end')}
   }
-  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RADIUS,clamp,slideReach};
+  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,RULES,FIRST_TOUCH,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RADIUS,clamp,slideReach};
 })();
 if(typeof module!=='undefined')module.exports=Football;
