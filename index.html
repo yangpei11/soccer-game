@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#081840">
+<title>疾风足球 · Turbo Strikers</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="frame">
+  <div id="arena">
+    <section id="home" aria-label="主菜单">
+      <img id="cover" src="assets/summer.png" alt="" draggable="false">
+      <canvas id="sparks" width="640" height="360"></canvas>
+      <h1><canvas id="logo" width="320" height="122" aria-label="疾风足球 · Turbo Strikers">疾风足球</canvas></h1>
+      <nav id="choices">
+        <button class="arcade current" data-do="cup"><i data-icon="cup"></i>疾风杯赛</button>
+        <button class="arcade" data-do="league"><i data-icon="league"></i><span>联赛模式</span></button>
+        <button class="arcade" data-do="quick"><i data-icon="pad"></i>快速比赛</button>
+        <button class="arcade" data-do="guide"><i data-icon="book"></i>操作指南</button>
+      </nav>
+      <div id="hints"><span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>Enter</kbd>确认</span></div>
+    </section>
+    <section id="game" hidden aria-label="足球比赛">
+      <canvas id="pitch" width="896" height="504"></canvas>
+      <div id="scoreboard">
+        <div class="side"><strong></strong><b>0</b><div class="power"><div></div></div></div>
+        <time>02:00</time>
+        <div class="side"><b>0</b><strong></strong><div class="power"><div></div></div></div>
+      </div>
+      <button id="pause" class="utility" aria-label="暂停" title="暂停 (Esc)" data-do="pause"><i data-icon="pause"></i></button>
+      <div id="round"></div>
+      <div id="sprint"><span></span><b></b><div><i></i></div></div>
+      <div id="feint"><span>假动作 <strong></strong></span><b></b><div><i></i><i></i><i></i></div></div>
+      <div id="signal" role="status" hidden></div>
+      <div id="combo" hidden><strong></strong><span></span></div>
+      <div id="tips"></div>
+      <div id="callout" hidden><strong></strong><span></span></div>
+      <div id="special" hidden></div>
+      <div id="replay" hidden>
+        <div id="replayTitle"></div>
+        <div id="replayInfo"></div>
+        <div id="replayGoal" hidden>GOAL!</div>
+        <div id="transport">
+          <input type="range" id="seek" aria-label="回放进度" min="0" step="1" value="0">
+          <button data-do="prevGoal">上一球</button>
+          <button data-do="toggleReplay">暂停</button>
+          <button data-do="nextGoal">下一球</button>
+          <button data-do="rate">1×</button>
+          <button data-do="exitReplay">返回</button>
+        </div>
+      </div>
+    </section>
+    <section id="shade" hidden>
+      <article id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+        <header><button data-do="back" id="back" class="utility" aria-label="返回"><i data-icon="back"></i></button>
+        <h2 id="heading"></h2></header>
+        <div id="content"></div>
+      </article>
+    </section>
+    <div id="tools">
+      <button class="utility" id="audio" data-do="sound" title="声音 (V)" aria-label="声音"><i data-icon="sound"></i></button>
+      <button class="utility" id="fullscreen" data-do="fullscreen" title="全屏 (F)" aria-label="全屏"><i data-icon="expand"></i></button>
+    </div>
+  </div>
+  <div id="touch" hidden>
+    <div id="stick"><div></div></div>
+    <button data-key="call">要球</button><button data-key="dash">冲刺</button>
+    <button data-key="feint">假动作</button>
+    <button data-key="pass">传球</button><button data-key="shoot">射门</button>
+  </div>
+</main>
+<input id="importFile" type="file" accept=".json,application/json" hidden>
+<script src="art.js"></script>
+<script src="match.js"></script>
+<script src="season.js"></script>
+<script src="render.js"></script>
+<script src="arcade.js"></script>
+</body>
+</html>

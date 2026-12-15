@@ -1,0 +1,10 @@
+.DS_Store
+.idea/
+.vscode/
+node_modules/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+疾风联赛-*.json
