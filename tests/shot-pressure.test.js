@@ -107,8 +107,8 @@ test('a real long curving special is tracked, with no instant save before contac
   assert.equal(m.sides[1].saves,1)
 });
 
-test('teammates drive early with space, but rush a tap under a block or at the goalmouth',()=>{
-  function attempt({rules=RULES,side=0,hold=.27,gap=160,mark=55,power=20,id=5}={}){
+test('rules 3 preserve the old distance and pressure gates for early drives',()=>{
+  function attempt({rules=3,side=0,hold=.27,gap=160,mark=55,power=20,id=5}={}){
     const m=new Match({rules,random:()=>.5});
     m.phase='play';
     const p=m.rosters[side][id],dir=side?-1:1;
@@ -145,6 +145,11 @@ test('older league replays and unfinished games retain their original match rule
   const previous=new Season.Session(options,{...log,rules:2});
   assert.equal(previous.save().rules,2);
   assert.deepEqual(previous.highlights.goals.map(g=>[g.at,g.shot]),[[45,'红叶闪射']]);
+  const v3=new Season.Session(options,{seed:15,rules:3,runs:[[4000,0,0,0]]});
+  const old=new Season.Session(options,v3.save());
+  for(let i=4000;i<8708;i++)old.tick({x:0,y:0});
+  assert.equal(old.match.rules,3);
+  assert.deepEqual(old.highlights.goals.map(g=>[g.at,g.shot,g.player]),[[45,'红叶闪射','池上']]);
   const fresh=new Season.Session(options);
   assert.equal(fresh.save().rules,RULES);assert.equal(new Season.Session(options,fresh.save()).match.rules,RULES)
 });

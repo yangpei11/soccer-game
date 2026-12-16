@@ -133,7 +133,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=3,MARKED=.35;
+  const RULES=4,MARKED=.35;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -161,7 +161,7 @@ const Football=(()=>{
   function player(team,id){
     const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
     return {team,id,role,back:backStyles[id],home:x,lane:y,x:team?W-x:x,y:M+y,z:0,vx:0,vy:0,vz:0,dir:direction(team),run:0,
-      speed:0,charge:0,hold:0,dash:0,sprintCD:0,feint:null,impact:null,carry:null,
+      speed:0,charge:0,hold:0,crossPrep:0,finishCut:null,dash:0,sprintCD:0,feint:null,impact:null,carry:null,
       feints:FEINT_MAX,feintCD:0,pendingKick:false,...Object.fromEntries(timers.map(s=>[s,0]))}
   }
   class Match{
@@ -200,6 +200,10 @@ const Football=(()=>{
     possess(p){
       const b=this.ball;
       this.cross=null;
+      // An intended receiver can start winding up while the cross is in flight.
+      p.crossPrep=b.crossing&&b.target===p?Math.min(.12,b.age):0;
+      p.finishCut=null;
+      b.crossing=false;
       if(b.target&&b.last.team===p.team&&b.last!==p){this.gain(p.team,13);this.sides[p.team].passes++;this.notify('receive',p)}
       if(b.owner){b.owner.charge=0;b.owner.feint=null;b.owner.pendingKick=false}
       Object.assign(b,{owner:p,last:p,z:0,vx:0,vy:0,vz:0,age:0,target:null,...clearShot()});
@@ -286,7 +290,7 @@ const Football=(()=>{
       const flight=toHero?arrival:clamp(Math.hypot(tx-b.x,ty-b.y)/speed,.08,1.33);
       const velocity=Math.hypot(tx-b.x,ty-b.y)*.09/(1-Math.exp(-.09*flight));
       this.release(p,tx-b.x,ty-b.y,velocity,Math.max(0,202*flight+(3-b.z)/flight));
-      b.target=choice;b.tx=tx;b.ty=ty;b.shot=false;b.magic=null;
+      b.target=choice;b.tx=tx;b.ty=ty;b.shot=false;b.magic=null;b.crossing=crossing;
       b.flight=flight;
       if(choice===this.hero)this.request=0;
       this.notify('pass',p);
@@ -314,7 +318,13 @@ const Football=(()=>{
       const keeper=this.rosters[1-team][0];
       const y=aim?Math.sign(aim):keeper.y>M?-1:1;
       const shooting=p.profile.shot,pressure=this.shotPressure(p);
-      const spread=5+(100-shooting)*.38+pressure*(80+(100-shooting)*.55);
+      let spread=5+(100-shooting)*.38+pressure*(80+(100-shooting)*.55);
+      if(this.rules>=4&&!team&&p!==this.hero&&p.hold>0&&p.hold<DRIVE){
+        // Pressure already includes a rushed release. Only add the remaining
+        // first-touch error, which is smaller when anticipating a cross.
+        const hurry=(p.crossPrep?24:33)*clamp((DRIVE-p.hold)/.05,0,1);
+        spread+=Math.max(0,hurry-pressure*65)
+      }
       const target=M+y*(aim?45:33)*(1-.42*pressure)+(this.random()-.5)*spread;
       const charged=p.charge>=DRIVE;
       const name=magic?this.clubs[team].effect:null;
@@ -581,6 +591,51 @@ const Football=(()=>{
       }
       return go(clamp(x,8,W-8),clamp(y,4,H-4))
     }
+    // Compare the two shooting lanes from the ball, including the keeper's momentum.
+    finishingLane(){
+      const b=this.ball,rivals=this.rosters[1],keeper=rivals[0];
+      const dx=W-b.x;
+      const lane=side=>{
+        const dy=M+side*45-b.y;
+        const clearance=q=>{
+          const x=q.x-b.x,y=q.y-b.y+q.vy*clamp(x/390,0,.12);
+          const t=clamp((dx*x+dy*y)/(dx*dx+dy*dy),0,1);
+          return Math.hypot(x-t*dx,y-t*dy)
+        };
+        const room=keeper.wait||keeper.stun?60:clearance(keeper);
+        let score=Math.min(room,50);
+        for(const q of rivals){
+          if(!q.id||q.stun||q.wait||q.x<b.x)continue;
+          score-=Math.max(0,18-clearance(q))
+        }
+        return {room,score}
+      };
+      const top=lane(-1),bottom=lane(1);
+      return {aim:top.score>bottom.score?-1:1,blocked:Math.max(top.room,bottom.room)<11}
+    }
+    finishInBox(p,gap,guard,close){
+      const keeper=this.rosters[1][0],b=this.ball;
+      const delay=clamp((96-p.profile.shot)*.0013,0,.05);
+      const urgent=gap<110||dist(b,keeper)<65;
+      const readyAt=(p.crossPrep ? .12 : urgent ? .17 : DRIVE)+delay;
+      if(!p.finishCut&&p.hold<readyAt)return null;
+      const lane=this.finishingLane();
+      // Take at most one lateral touch before finishing. Normal tackles still apply.
+      if(!p.finishCut){
+        if(close<37&&this.shotPressure(p)>.55){
+          const side=Math.sign(p.y-guard.y-guard.vy*.055)||lane.aim;
+          p.finishCut={side,until:p.hold+.075}
+        }else if(lane.blocked&&dist(b,keeper)<26&&close>32){
+          const side=Math.sign(b.y-keeper.y-keeper.vy*.1)||lane.aim;
+          p.finishCut={side,until:p.hold+.125}
+        }
+      }
+      if(p.finishCut&&p.hold<p.finishCut.until)return {x:0,y:p.finishCut.side};
+      const special=gap>=130&&this.sides[0].power>=100&&p.hold>=SPECIAL;
+      if(!special&&p.hold+p.crossPrep>=DRIVE)p.charge=DRIVE;
+      this.shoot(p,lane.aim,special);
+      return empty()
+    }
     cpu(p,dt){
       const b=this.ball,s=p.team,dir=direction(s),held=b.owner;
       const skill=this.sides[s].human?1:this.difficulty;
@@ -613,22 +668,28 @@ const Football=(()=>{
         const goal=s?0:W,gap=Math.abs(goal-p.x);
         const guard=this.nearest(1-s,p),close=dist(p,guard);
         if(this.cross?.receiver&&p.hold>.32&&this.pass(p,empty(),this.cross.receiver))return empty();
+        const teammate=this.rules>=4&&!s;
+        const central=Math.abs(p.y-M)<BOX.halfWidth*.78;
+        if(teammate&&(p.finishCut||central&&(gap<BOX.depth||p.crossPrep&&gap<245))){
+          const finish=this.finishInBox(p,gap,guard,close);
+          if(finish)return finish;
+          return go(Math.max(p.x,Math.min(W-20,p.x+68)),M+.54*p.lane)
+        }
         // Keep an open flank long enough for a forward to reach the box.
         const wing=p.role==='mid'&&Math.abs(p.y-M)>112&&gap<700&&gap>115;
         const pressed=close<62&&gap<BOX.depth+178;
         if(p.hold>(pressed ? .26 : .38)&&p.decision<=(pressed&&close<39 ? .07 : 0)){
           p.decision=(pressed ? .10 : .20)+this.random()*.12;
           const power=this.sides[s].power>=100&&p.hold>=SPECIAL;
-          const central=Math.abs(p.y-M)<BOX.halfWidth*.78;
           // A forward under pressure can get the shot away before the stepping back arrives.
           const extra=guard.back?(power?159:107):(power?76:43);
           const shootEarly=pressed&&central&&gap<BOX.depth+extra+skill*11;
-          if(gap<148+skill*26+(p.profile.shot-70)*.85||shootEarly||(gap<236&&close<39)){
+          if(gap<148+skill*26+(p.profile.shot-70)*.85||shootEarly||(gap<236&&close<39)||
+            (teammate&&central&&power&&gap<310)){
             const aim=this.random()<.35+skill*.21?(this.rosters[1-s][0].y>M?-1:1):0;
-            // Teammates often finish a pass on their first decision (.26 or .38 s).
-            // Count that preparation toward a drive without delaying a hurried shot.
-            const quickDrive=this.rules>=3&&this.sides[s].human&&p.hold>=DRIVE&&p.hold<=.45&&
-              gap>=80&&this.shotPressure(p)<MARKED;
+            // Keep the old pressure and distance gates for archived matches.
+            const quickDrive=this.rules>=3&&this.sides[s].human&&p.hold>=DRIVE&&
+              (teammate||gap>=80&&this.shotPressure(p)<MARKED);
             if(!power&&(p.hold>.45||quickDrive))p.charge=DRIVE;
             this.shoot(p,aim,power);
           }else if(p.role!=='back'&&close>42&&close<88&&p.feints&&(guard.x-p.x)*dir>8&&this.random()<.12+skill*.1){
