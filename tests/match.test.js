@@ -10,7 +10,50 @@ function kickoff(options={}){
   const m=new Match({...options,random:()=>.54});
   simulate(m,1.31);assert.equal(m.phase,'play');return m
 }
+// Give 1P the ball in midfield for drills that need possession from frame one.
+function midfield(options={}){
+  const m=kickoff(options),nine=m.rosters[0][5];
+  Object.assign(nine,{x:nine.home,y:M+nine.lane,immune:0});
+  Object.assign(m.hero,{x:W/2-12,y:M});
+  m.possess(m.hero);
+  return m
+}
 const still={x:0,y:0};
+test('No. 9 takes every home kickoff while 1P starts wide on the right for either side',()=>{
+  for(let i=0;i<clubs.length;i++){
+    const m=new Match({teams:[i,(i+1)%clubs.length]}),p=m.hero;
+    const {x,y}=p;
+    assert.equal(p.profile.number,10);assert.equal(p.profile.position,'右边锋');
+    assert.ok(x>m.rosters[0][4].x&&x<W/2&&y>H*.75&&y<H-30);
+    for(const side of [0,1,0]){
+      assert.equal(m.hero,p);assert.deepEqual([p.x,p.y],[x,y]);
+      assert.equal(m.ball.owner.team,side);
+      assert.equal(m.ball.owner.profile.number,side?10:9);
+      assert.equal(m.ball.owner.y,M);assert.equal(m.ball.last,m.ball.owner);
+      assert.notEqual(m.ball.owner,p);
+      p.x=900;p.y=100;m.kickoff(1-side)
+    }
+  }
+});
+test('after conceding, 1P can sprint down the right and call for the kickoff pass',()=>{
+  const m=kickoff(),p=m.hero;
+  Object.assign(m.ball,{x:-8,y:M,z:4,owner:null,vx:-220,last:m.rosters[1][5]});
+  simulate(m,.05);assert.equal(m.phase,'goal');
+  simulate(m,2.4);assert.equal(m.phase,'ready');assert.equal(m.ball.owner.profile.number,9);
+  assert.equal(m.hero,p);assert.ok(p.y>H*.75);
+  const y=p.y,run={x:1,y:0};
+  simulate(m,1.2);m.tick(dt,{...run,dash:true,call:true});simulate(m,.14,run);
+  assert.equal(m.ball.target,p);assert.ok(m.ball.tx>p.x);
+  simulate(m,.75,run);
+  assert.equal(m.ball.owner,p);assert.ok(p.x>W/2);assert.equal(p.y,y);
+  simulate(m,.25,{x:0,y:-1});assert.ok(p.y<y-15)
+});
+test('legacy games retain their original central kickoff for both restarts',()=>{
+  const m=kickoff({rules:6});
+  assert.equal(m.ball.owner,m.hero);assert.equal(m.hero.y,M);
+  m.kickoff(1);assert.equal(m.hero.y,M);
+  m.kickoff(0);assert.equal(m.ball.owner,m.hero)
+});
 test('each team starts with a keeper, two defenders, two midfielders and two forwards',()=>{
   const m=kickoff(),hero=m.hero;
   assert.equal(new Set(m.players).size,14);
@@ -31,7 +74,7 @@ test('each team starts with a keeper, two defenders, two midfielders and two for
   assert.equal(automated.size,13);assert.ok(!automated.has(hero))
 });
 test('normal and sprint speeds suit the larger pitch while game time stays real-time',()=>{
-  const m=kickoff(),p=m.hero,t=m.time;
+  const m=midfield(),p=m.hero,t=m.time;
   simulate(m,.45,{x:-1,y:0});
   assert.ok(p.speed>84&&p.speed<87);
   assert.ok(W/p.speed>16&&H/p.speed>6);
@@ -64,20 +107,20 @@ test('only goals under the bar and between the posts count',()=>{
     }
   }
 });
-test('each club can charge and release its own power shot at kickoff',()=>{
+test('each club can charge and release its own power shot from midfield',()=>{
   for(const [i,club] of clubs.entries()){
-    const m=kickoff({teams:[i,(i+1)%clubs.length]});
+    const m=midfield({teams:[i,(i+1)%clubs.length]});
     m.tick(dt,{...still,held:true,shoot:true});simulate(m,.65,{...still,held:true});
     assert.equal(m.ball.magic,club.effect);assert.equal(m.sides[0].power,0);
     assert.equal(m.ball.tier,'special');assert.equal(m.sides[0].shots,1);
     for(let j=0;j<360&&m.phase==='play'&&m.ball.shot;j++)m.tick(dt);
     assert.equal(m.sides[0].goals,0);
-    assert.equal(m.sides[1].saves,1,'the keeper can stop a weakened kickoff shot');
+    assert.equal(m.sides[1].saves,1,'the keeper can stop a weakened midfield shot');
   }
 });
 test('a tap shoots normally and a charge without enough energy produces a drive',()=>{
   for(const type of ['tap','empty']){
-    const m=kickoff();if(type==='empty')m.sides[0].power=13;
+    const m=midfield();if(type==='empty')m.sides[0].power=13;
     m.tick(dt,{...still,shoot:true,held:true});
     if(type==='empty')simulate(m,.8,{...still,held:true});
     m.tick(dt);assert.equal(m.sides[0].shots,1);assert.equal(m.ball.magic,null);
@@ -85,7 +128,7 @@ test('a tap shoots normally and a charge without enough energy produces a drive'
   }
 });
 test('K passes to the selected teammate, Space requests the return and the hero stays fixed',()=>{
-  const m=kickoff();m.sides[0].power=15;const hero=m.hero;
+  const m=midfield();m.sides[0].power=15;const hero=m.hero;
   m.tick(dt,{x:0,y:-1,pass:true});const receiver=m.ball.target;
   assert.ok(receiver.y<M);simulate(m,.6);assert.equal(m.ball.owner,receiver);
   assert.equal(m.hero,hero);assert.ok(m.sides[0].power>28);
@@ -94,7 +137,7 @@ test('K passes to the selected teammate, Space requests the return and the hero 
   assert.equal(m.sides[0].passes,2)
 });
 test('a call during an outgoing pass is buffered until the teammate receives it',()=>{
-  const m=kickoff();m.tick(dt,{x:0,y:1,pass:true});
+  const m=midfield();m.tick(dt,{x:0,y:1,pass:true});
   const receiver=m.ball.target;
   m.tick(dt,{...still,call:true});assert.ok(m.request>0);
   for(let i=0;i<180&&m.ball.target!==m.hero;i++)m.tick(dt);
@@ -103,7 +146,7 @@ test('a call during an outgoing pass is buffered until the teammate receives it'
   assert.equal(m.ball.owner,m.hero)
 });
 test('a return pass leads a sprinting forward into space',()=>{
-  const m=kickoff(),run={x:1,y:0};
+  const m=midfield(),run={x:1,y:0};
   m.tick(dt,{...still,pass:true});simulate(m,.15);
   m.tick(dt,{...run,dash:true});simulate(m,.27,run);
   m.tick(dt,{...run,call:true});simulate(m,.9,run);
@@ -139,8 +182,8 @@ test('each player has a full independent sprint and cooldown, without retriggeri
   m.dash(p);assert.equal(p.dash,SPRINT);
 });
 test('the player can tackle a computer dribbler without switching',()=>{
-  const m=kickoff();const defender=m.hero,opponent=m.rosters[1][6];
-  opponent.x=defender.x+35;m.possess(opponent);opponent.immune=0;
+  const m=midfield();const defender=m.hero,opponent=m.rosters[1][6];
+  opponent.x=defender.x+35;opponent.y=defender.y;m.possess(opponent);opponent.immune=0;
   m.tick(dt,{...still,shoot:true});simulate(m,.17);assert.equal(m.ball.owner,defender);
   assert.equal(m.sides[0].tackles,1);
   m.shoot(defender,0);m.tick(dt,{...still,pass:true});assert.equal(m.hero,defender);
@@ -151,13 +194,13 @@ test('the computer advances, aims and shoots with no external commands',()=>{
   assert.equal(m.sides[1].shots,1);assert.ok(m.ball.vx<0);
 });
 test('arrow or WASD movement never controls the opponent',()=>{
-  const m=kickoff(),cpu=m.rosters[1][6],x=cpu.x;
+  const m=kickoff(),cpu=m.rosters[1][6],x=cpu.x,start=m.hero.x;
   simulate(m,.25,{x:1,y:0});
-  assert.ok(m.hero.x>W/2);assert.ok(cpu.x<x)
+  assert.ok(m.hero.x>start);assert.ok(cpu.x<x)
 });
 test('the clock waits for both a last-second close finish and a saved midfield special',()=>{
   for(const near of [true,false]){
-    const m=kickoff();
+    const m=midfield();
     if(near)m.hero.x=W-127;
     m.time=.05;m.shoot(m.ball.owner,1,true);
     simulate(m,.4);

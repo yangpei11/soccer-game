@@ -350,7 +350,7 @@
     const rows=[['W A S D','移动','也可用方向键'],['J','射门 / 铲球','上下瞄准球门两角'],['K','传球 / 传中','方向键选队友'],['Space','要球','队友持球时按'],['L','冲刺 '+SPRINT+' 秒','点按一次，冷却 '+COOLDOWN+' 秒'],['I','假动作 × '+FEINT_MAX,'每 '+FEINT_CD+' 秒恢复 1 次']];
     show('guide','操作指南','<div class="controls"><span>按键</span><b>动作</b><span>提示</span></div>'+
       rows.map(([a,b,c])=>'<div class="controls"><span>'+keys(a)+'</span><b>'+b+'</b><span>'+c+'</span></div>').join('')+
-      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>队友传来高球时，提前点 <em>J</em> 凌空射门，可配合上、下键打两角。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
+      '<div class="rule">我方 9 号开球。你控制 <em>1P</em> 右边锋，从画面下方起步。见绿箭头按 <em>K</em> 传中。<br>队友传来高球时，提前点 <em>J</em> 凌空射门，可配合上、下键打两角。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
       button('返回','back','action'))
   }
   function pause(){
@@ -382,6 +382,9 @@
   const streak=$('#streak'),praise=$('#streak strong'),reward=$('#streak span'),streakBar=$('#streak i');
   const volleyCue=$('#volley');
   let signalTime=0,comboTime=0;
+  function kickoffBanner(){
+    announce('开 球',match.kicking?'←  对方开球':match.ball.owner===match.hero?'我方开球  →':'9 号队友开球  →')
+  }
   function goalBanner(team){
     const n=match.ball.dribbles,superGoal=n>=2&&team===0;
     const volley=match.ball.tier==='volley';
@@ -410,7 +413,7 @@
         hits.hidden=true;comboTime=0;
         $('#special').hidden=false;break
       }
-      case 'kickoff':signalTime=comboTime=0;announce('开 球',p?'←  电脑开球':'我方开球  →');break;
+      case 'kickoff':signalTime=comboTime=0;kickoffBanner();break;
       case 'needBall':message('带球时按 I 过人');break;
       case 'emptyFeint':message('假动作恢复中');break;
       case 'cross':if(!p.team)message(p===match.hero?'传中！':'门前接应！');break;
@@ -594,7 +597,7 @@
       mode==='cup'?'疾风杯　'+(round+1)+' / '+opponents.length:'快速比赛　'+level[options.difficulty];
     show('play');
     view.emit('kickoff');$('#callout').hidden=true;
-    if(match.phase==='ready')announce('开 球',match.kicking?'←  电脑开球':'我方开球  →');
+    if(match.phase==='ready')kickoffBanner();
     if(match.phase==='goal')goalBanner(match.scorer);
     scoreboard(match);
     const sideTips=(player,ks)=>'<span><em>'+player+'</em>'+ks.map((k,i)=>keys(k)+['移动','射门/铲球','传球','冲刺','假动作','要球'][i]).join('')+'</span>';

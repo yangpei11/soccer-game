@@ -6,7 +6,7 @@ const Season=require('../season');
 const dt=Season.dt,still={x:0,y:0},right={x:1,y:0};
 function setup(rules){
   const m=new Match({rules,random:()=>.5});
-  m.phase='play';m.sides[0].power=0;
+  m.phase='play';m.sides[0].power=0;m.possess(m.hero);
   m.cpu=()=>still;
   for(const p of m.players)if(p!==m.hero)Object.assign(p,{y:40,x:W-30});
   m.events=[];m.notify=e=>m.events.push(e);
@@ -87,7 +87,7 @@ test('a recorded L + I run restores three dribbles and a super goal without chan
 test('a long combo goal retains its first dribble before the normal five-second replay cutoff',()=>{
   const g=new Season.Session({teams:[0,1],duration:60,difficulty:1});
   const m=g.match;
-  m.phase='play';m.cpu=()=>still;
+  m.phase='play';m.cpu=()=>still;m.possess(m.hero);
   for(const p of m.players)if(p!==m.hero)Object.assign(p,{x:W-80,y:25});
   for(let id=1;id<=3;id++){
     marker(m,id);

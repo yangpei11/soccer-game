@@ -7,7 +7,8 @@ const close=(x,y,d=.001)=>assert.ok(Math.abs(x-y)<d,`${x} differs from ${y}`);
 function game(options={}){
   const events=[];
   const m=new Match({random:()=>.5,notify:(e,p)=>events.push([e,p]),...options});
-  m.events=events;m.phase='play';m.hero.immune=0;
+  m.events=events;m.phase='play';
+  m.hero.y=M;m.possess(m.hero);m.hero.immune=0;
   return m
 }
 function lane(options={}){

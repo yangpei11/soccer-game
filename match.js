@@ -107,7 +107,7 @@ const Football=(()=>{
       // The same player-controlled build follows 1P across all clubs.
       if(side===0&&id===STRIKER)Object.assign(profile,{
         pace:96,shot:98,pass:60,dribble:84,press:0,defense:22,
-        tip:'冲刺快，射门强。贴身不抢球，按 J 手动铲球。'
+        position:'右边锋',tip:'右路起步，冲刺快、射门强。贴身不抢球，按 J 手动铲球。'
       });
       return Object.freeze(profile)
     })
@@ -131,9 +131,9 @@ const Football=(()=>{
   ];
   // Scale player movement independently of the clock, shot velocity and input timing.
   const PACE=.8;
-  const SPRINT=2,COOLDOWN=4,BOOST=1.58;
+  const SPRINT=2,COOLDOWN=4,BOOST=1.58,CALL_TIME=1.5;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=6,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
+  const RULES=7,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -182,10 +182,17 @@ const Football=(()=>{
       for(const q of this.players)Object.assign(q,player(q.team,q.id),{feints:q.feints,feintCD:q.feintCD});
       this.request=0;
       this.resetStreak();
-      const p=this.rosters[side][STRIKER];p.x=W/2-p.dir*12;p.y=M;p.immune=1.04;
-      const rival=this.rosters[1-side][STRIKER];rival.x=W/2+p.dir*113;rival.y=M;
+      // Facing the right goal, our right wing is the lower flank. No. 9 takes
+      // the central position for both restarts. Older replays used No. 10.
+      const centers=[this.rosters[0][this.rules>=7?STRIKER-1:STRIKER],this.rosters[1][STRIKER]];
+      if(this.rules>=7){
+        const wing=this.rosters[0][STRIKER];
+        wing.lane=H*.32;wing.y=M+wing.lane
+      }
+      const p=centers[side];p.x=W/2-p.dir*12;p.y=M;p.immune=1.04;
+      const rival=centers[1-side];rival.x=W/2+p.dir*113;rival.y=M;
       this.block=null;
-      this.ball={x:W/2,y:M,z:0,vx:0,vy:0,vz:0,last:p,owner:p,age:0,spin:0,...clearShot()};
+      this.ball={x:W/2,y:M,z:0,vx:0,vy:0,vz:0,last:p,owner:p,age:0,spin:0,opening:this.rules>=7,...clearShot()};
       this.notify('kickoff',side);
     }
     gain(team,value){const side=this.sides[team];side.power=clamp(side.power+value,0,100)}
@@ -249,7 +256,7 @@ const Football=(()=>{
       b.crossing=false;
       this.receivePass(p);
       if(b.owner){b.owner.charge=0;b.owner.feint=null;b.owner.pendingKick=false}
-      Object.assign(b,{owner:p,last:p,z:0,vx:0,vy:0,vz:0,age:0,target:null,...clearShot()});
+      Object.assign(b,{owner:p,last:p,z:0,vx:0,vy:0,vz:0,age:0,target:null,opening:false,...clearShot()});
       p.hold=0;p.charge=0;p.immune=Math.max(.38,p.immune);p.dir=direction(p.team);
       if(p===this.hero||p.team===1)this.request=0;
       this.attach(p);
@@ -268,7 +275,7 @@ const Football=(()=>{
       const b=this.ball,[ux,uy]=unit(dx,dy);
       if(p===this.hero)this.resetStreak();
       this.cross=null;
-      Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,last:p,originX:b.x,originY:b.y,originZ:b.z});
+      Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,last:p,opening:false,originX:b.x,originY:b.y,originZ:b.z});
       p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;
     }
     planCross(){
@@ -466,7 +473,7 @@ const Football=(()=>{
       if(b.owner===p){this.notify('already',p);return}
       if(!b.owner&&b.target===p){this.notify('incoming',p);return}
       if((b.owner||b.target)?.team!==0){this.notify('unavailable',p);return}
-      this.request=1.5;this.notify('call',p)
+      this.request=CALL_TIME;this.notify('call',p)
     }
     feint(p,k=empty()){
       if(this.ball.owner!==p||!p.id||p.stun||p.feint||!p.feints||p.slide||p.charge)return false;
@@ -729,6 +736,8 @@ const Football=(()=>{
         return {x:dx/r,y:dy/r}
       };
       if(held===p&&!s&&this.request>0&&p.hold>.075&&!this.hero.stun&&!this.hero.wait){
+        // Read the winger's initial run when sprint and call arrive on the same tick.
+        if(b.opening&&CALL_TIME-this.request<.11)return empty();
         if(this.pass(p,empty(),this.hero))return empty()
       }
       if(!p.id){

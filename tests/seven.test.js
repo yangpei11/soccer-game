@@ -6,6 +6,7 @@ const dt=1/120,still={x:0,y:0};
 function play(options={}){
   const m=new Match({random:()=>.5,...options});
   m.phase='play';
+  m.possess(m.hero);
   return m
 }
 function run(m,n){
