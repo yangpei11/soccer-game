@@ -146,13 +146,17 @@
     if(screen==='roster')playerCard(+rows[cursor].dataset.player)
     if(screen==='newSeason'&&cursor<clubs.length)chooseClub(cursor)
   }
+  function tactics(club){
+    const t=club.tactics;
+    return '<div class="tactics"><span>'+t.attackName+'</span><span>'+t.defenseName+'</span></div>'
+  }
   function setup(){
     const cup=mode==='cup';
     const kits=Football.uniforms(options.teams.map(i=>clubs[i]));
     const cards=kits.map((t,i)=>{
       const [left,right]=arrows(i);
       return '<div class="team" style="--kit:'+t.kit+'"><small>'+(i?'电脑':'玩家')+'</small>'+left+
-        '<canvas width="42" height="42"></canvas><b>'+t.name+'</b><span>⚡ '+t.power+'</span>'+right+'</div>'
+        '<canvas width="42" height="42"></canvas><b>'+t.name+'</b><span>⚡ '+t.power+'</span>'+tactics(t)+right+'</div>'
     });
     const settings=[['电脑难度',level[options.difficulty]],['比赛时间',options.duration/60+' 分钟']];
     const rows=settings.map(([label,val],i)=>{
@@ -182,8 +186,9 @@
   function roster(){
     rosterFrom=screen;
     rosterTeams=rosterFrom==='pause'?match.clubs:(rosterFrom==='hub'?Season.settings(season).teams:options.teams).map(i=>clubs[i]);
+    const legacy=rosterFrom==='pause'&&match.rules<8;
     const tabs=Football.uniforms(rosterTeams).map((club,i)=>'<button data-side="'+i+'" style="--kit:'+club.kit+'">'+
-      '<i></i>'+(i?'对手':'我方')+' · '+club.name+'</button>').join('');
+      '<span><i></i>'+(i?'对手':'我方')+' · '+club.name+'</span>'+(legacy?'':tactics(club))+'</button>').join('');
     show('roster','球员属性','<div class="team-tabs">'+tabs+'</div>'+
       '<div class="squad"><div class="lineup"></div><section class="player-card" aria-live="polite"></section></div>'+
       '<p class="tip">'+(coarse?'点选球员查看能力　·　点击队名切换球队':'↑ ↓ 选择球员　　◀ ▶ 切换球队　　Esc 返回')+'</p>');
@@ -276,7 +281,7 @@
   function chooseClub(id){
     draft.club=id;
     all('[data-club]').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===id)));
-    $('.selection').innerHTML=clubTag(id)+'<em>⚡ '+clubs[id].power+'</em>'
+    $('.selection').innerHTML=clubTag(id)+'<em>⚡ '+clubs[id].power+'</em>'+tactics(clubs[id])
   }
   function newSeason(){
     draft={club:season?.club??options.teams[0],duration:season?.duration??options.duration,difficulty:season?.difficulty??options.difficulty};
