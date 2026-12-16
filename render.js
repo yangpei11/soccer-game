@@ -2,6 +2,7 @@
 const Graphics=(()=>{
   const {W,H,M,POST,BAR,BOX,DRIVE,SPECIAL,clamp}=Football;
   const ink='#081533',white='#fffef5',gold='#ffde29',skin='#ffbf83',shade='#d56441',round=Math.round;
+  const ice='#53fff7',violet='#712dff';
   const coast=new Image();coast.src='assets/coast.png';
   const make=(w,h)=>{const el=document.createElement('canvas');el.width=w;el.height=h;return el};
   function box(c,x,y,w,h,color){
@@ -45,6 +46,8 @@ const Graphics=(()=>{
     const main=id?club.kit:'#14ad82',dark=id?club.dark:'#07546a',trim=id?club.trim:'#84ffba';
     const running=p.speed>12,slide=p.slide>0,dive=p.dive>0&&!p.id,down=p.stun>0,air=p.z>0;
     const kick=p.kick>0,sprinting=p.dash>0;
+    const volley=p.volley&&kick&&!celebrate&&!down&&!slide;
+    const swing=volley?clamp((.25-p.kick)/.16,0,1):0;
     const stride=running?Math.sin(p.run):0,bob=running?Math.abs(stride)*2:Math.sin(t*3+id)*.55;
     c.save();c.scale(dir,1);
     if(p.impact){
@@ -60,7 +63,7 @@ const Graphics=(()=>{
       c.translate(0,-10*tilt);c.rotate(1.17*tilt);c.translate(0,14*tilt)
     }
     if(slide)c.translate(-3,1);
-    const y=slide?-6:-14+round(bob),lean=slide?-5:running?(sprinting?5:3):0;
+    const y=slide?-6:volley?-14:-14+round(bob),lean=slide?-5:volley?-5+round(6*swing):running?(sprinting?5:3):0;
     const limb=(x1,y1,x2,y2,col)=>{line(c,x1,y1,x2,y2,5,ink);line(c,x1,y1,x2,y2,3,col)};
     function leg(sign){
       let kneeX=sign*3+stride*sign*4,footX=sign*4+sign*stride*5,footY=-2;
@@ -75,6 +78,15 @@ const Graphics=(()=>{
         kneeX=sign>0?footX*.5:2;kneeY=sign>0?-3+footY*.5:-4
       }
       if(kick&&sign>0){kneeX=6;kneeY=y+1;footX=12;footY=y+(air?-4:3)}
+      if(volley){
+        if(sign>0){
+          // Meet the incoming ball on either side, then swing through towards goal.
+          const {dx,dy,z}=p.volley;
+          footX=clamp(dir*dx,-15,15)*(1-swing)+14*swing;
+          footY=clamp(dy*depth-z-6,-25,-6)*(1-swing)-17*swing-7*Math.sin(swing*Math.PI);
+          kneeX=footX*.6+2;kneeY=(footY+y)*.5-4
+        }else {kneeX=-4;kneeY=-8;footX=-7;footY=-2}
+      }
       limb(sign*2,y+1,kneeX,kneeY,shade);limb(kneeX,kneeY,footX,footY,white);
       box(c,kneeX-1,kneeY,3,2,main);box(c,footX-2,footY-1,7,4,ink);box(c,footX+4,footY,2,2,ink);
       box(c,footX,footY,3,1,'#657699');box(c,footX+1,footY+2,3,1,main)
@@ -84,6 +96,7 @@ const Graphics=(()=>{
       let dy=celebrate||dive?-9:air?0:running?4-sign*stride*3:6;
       let dx=side*(running?6:7)-stride*4,elbow=side*6-stride*3;
       if(kick||slide||air){dx=sign*10;elbow=sign*7}
+      if(volley){dx=sign*13;dy=sign>0?3:-6;elbow=sign*8}
       if(p.carry){dx=12;dy=2+sign*4;elbow=6}
       const x=lean+dx,y1=y-5;
       limb(lean+side*3,y-6,lean+elbow,y1+dy*.65,dark);
@@ -188,6 +201,14 @@ const Graphics=(()=>{
         this.rings.push({x:p.x,y:p.y,z:0,age:0,col,ground:true})
       }
       if(e==='special'){this.shake=5;this.burst(m.ball,26,m.clubs[p.team].glow,120)}
+      if(e==='volley'){
+        const {x,y,z}=m.ball;
+        this.trail.length=0;
+        this.trail.push({x,y,z,life:.235});
+        this.shake=4;
+        this.rings.push({x,y,z,age:0,volley:p.dir});
+        if(!this.reduce)this.burst(m.ball,18,ice,108)
+      }
       if(e==='drive'){this.shake=2;this.burst(m.ball,17,'#ff991a',88)}
       if(e==='feint')this.burst(p,9,'#de9cff',50);
       if(e==='launch'||e==='keeperFly'||e==='shock'){
@@ -327,10 +348,27 @@ const Graphics=(()=>{
         }
       }
     }
+    volleyTrail(life){
+      const c=this.c;
+      const points=this.trail.map(pt=>{
+        const r=clamp(pt.life/life,0,1);
+        return {x:this.X(pt.x,pt.y),y:groundY(pt.y)-pt.z-6,r,
+          wave:Math.sin(r*11-this.t*24)*(1-r)*16}
+      });
+      // Draw each ribbon all the way across so seams never cut the white core.
+      for(const [width,col,side] of [[14,violet,0],[11,ice,0],[5,white,0],[2,ice,1],[2,white,-1]]){
+        for(let i=1;i<points.length;i++){
+          const a=points[i-1],b=points[i];
+          c.globalAlpha=b.r;
+          line(c,a.x,a.y+side*a.wave,b.x,b.y+side*b.wave,Math.ceil(width*b.r),col)
+        }
+      }
+      c.globalAlpha=1
+    }
     ball(b,m,dt){
       const c=this.c,x=this.X(b.x,b.y),y=round(groundY(b.y)),cy=round(y-b.z-6);
       if(!b.owner)oval(c,x,y,6,2,'#064438ad');
-      const drive=b.tier==='drive',life=b.magic?.235:drive?.19:.135;
+      const drive=b.tier==='drive',volley=b.tier==='volley',life=(b.magic||volley)?.235:drive?.19:.135;
       if(dt>0&&m.phase==='play'&&m.freeze<=0){
         if(!b.owner&&!m.block)this.trail.push({x:b.x,y:b.y,z:b.z,life});
         else this.trail.length=0;
@@ -338,7 +376,8 @@ const Graphics=(()=>{
         this.trail=this.trail.filter(pt=>pt.life>0)
       }
       const color=drive||b.owner?.charge>=DRIVE?'#ff861f':m.clubs[b.last.team].glow;
-      if(!b.owner&&!m.block){
+      if(volley&&!m.block)this.volleyTrail(life);
+      else if(!b.owner&&!m.block){
         let last=null;
         for(const pt of this.trail){
           const r=Math.min(1,pt.life/life),px=this.X(pt.x,pt.y),py=groundY(pt.y)-pt.z-6;
@@ -358,7 +397,9 @@ const Graphics=(()=>{
         }
         c.globalAlpha=1
       }
-      if(!m.block&&(b.magic||b.owner?.charge>=DRIVE)){
+      if(!m.block&&volley){
+        oval(c,x,cy,11,11,violet);oval(c,x,cy,10,10,ice);oval(c,x,cy,8,8,white)
+      }else if(!m.block&&(b.magic||b.owner?.charge>=DRIVE)){
         const r=10+round(Math.sin(this.t*36)*2);oval(c,x,cy,r,r,color);oval(c,x,cy,r-2,r-2,white);
         for(let i=0;i<9;i++){
           const a=this.t*13+2.42*i;
@@ -388,10 +429,36 @@ const Graphics=(()=>{
       }
       c.restore();
     }
+    volleyImpact(ring){
+      const c=this.c,f=clamp(ring.age/.43,0,1),spread=this.reduce?0:1-(1-f)**3;
+      c.save();
+      c.translate(this.X(ring.x,ring.y),round(groundY(ring.y)-ring.z-6));
+      c.scale(ring.volley,1);
+      c.globalAlpha=1-f*f;
+      // Two tapered arcs follow the boot upwards, with a star of impact sparks.
+      for(let j=0;j<2;j++){
+        const r=17+spread*33+j*9;
+        for(let i=0;i<40;i++){
+          const a=1.88-i*.075-spread*.75;
+          const w=Math.ceil(Math.sin(i*Math.PI/40)*(j?2:5));
+          const x=Math.cos(a)*r,y=Math.sin(a)*r*.78;
+          const u=Math.cos(a-.075)*r,v=Math.sin(a-.075)*r*.78;
+          line(c,x,y,u,v,w+2,violet);line(c,x,y,u,v,w,j?white:ice)
+        }
+      }
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6-.25,dx=Math.cos(a),dy=Math.sin(a);
+        const start=10+32*spread,end=start+(i%3?9:22)*(1-f);
+        line(c,dx*start,dy*start,dx*end,dy*end,3,i%2?violet:ice);
+        line(c,dx*start,dy*start,dx*end,dy*end,1,white)
+      }
+      c.restore()
+    }
     impacts(dt){
       const c=this.c;
       for(const ring of this.rings){
         ring.age+=dt;
+        if(ring.volley)continue;
         const f=clamp(ring.age/(ring.ground?.38:.22),0,1);
         const x=this.X(ring.x,ring.y),y=groundY(ring.y)-ring.z-(ring.ground?0:16);
         const r=ring.ground?68*(1-(1-f)**3):9+24*f;
@@ -405,7 +472,7 @@ const Graphics=(()=>{
         }
         c.globalAlpha=1
       }
-      this.rings=this.rings.filter(r=>r.age<(r.ground?.38:.22))
+      this.rings=this.rings.filter(r=>r.age<(r.volley?.43:r.ground?.38:.22))
     }
     paint(m,dt,replay=false){
       const c=this.c,b=m.ball;
@@ -426,6 +493,7 @@ const Graphics=(()=>{
       if(this.shake&&!this.reduce)c.translate(round(this.shake*Math.sin(this.t*115)),round(this.shake*Math.sin(this.t*139)));
       this.stadium();
       this.net(0,false);this.net(W,false);
+      for(const ring of this.rings)if(ring.volley)this.volleyImpact(ring);
       const list=m.players.slice().sort((a,b)=>a.y-b.y);
       for(const p of list)this.player(p,m);
       this.ball(b,m,dt);

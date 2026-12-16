@@ -147,12 +147,23 @@ time.low { color:#ff6542 }
 #callout strong,#special { font-size:5.2cqw;font-weight:1000;color:#ffe345;letter-spacing:.08em;-webkit-text-stroke:.17em var(--ink);paint-order:stroke fill;text-shadow:0 .1em #f26018,0 .2em var(--ink) }
 #callout span { display:block;margin-top:1.6cqw;background:var(--ink);padding:.48em 1.45em;font-size:1.69cqw;letter-spacing:.16em }
 #special { top:30%;font-size:3cqw }
+#volley { position:absolute;left:50%;top:13cqh;transform:translateX(-50%) skew(-9deg);padding:.26em .95em;
+  background:#081547ed;border:.13em solid #6effff;box-shadow:.17em .17em #572ad7;color:#96ffff;
+  font-size:1.75cqw;font-weight:1000;letter-spacing:.06em;white-space:nowrap }
+#volley.armed { background:#6effff;color:#0a1743 }
+#special.volley { top:22%;color:#b5ffff;text-shadow:0 .1em #2374ff,0 .19em #5d16bd,0 .26em #0b1645 }
+#special.volley:before,#special.volley:after { content:"";position:absolute;top:22%;width:1.7em;height:.74em;
+  background:linear-gradient(#75ffff 0 23%,transparent 23% 40%,#fff 40% 57%,transparent 57% 78%,#9439ff 78%);
+  clip-path:polygon(0 20%,100% 0,100% 100%,25% 80%) }
+#special.volley:before { right:106% }
+#special.volley:after { left:106%;transform:scaleX(-1) }
 @keyframes appear { from { opacity:0;transform:translate(-55%,-50%) scale(1.5) skew(-10deg) rotate(-4deg) } }
 #touch { position:absolute;inset:0;pointer-events:none;--u:min(1vw,1.85dvh) }
 #touch>* { position:absolute;pointer-events:auto;touch-action:none;bottom:calc(5 * var(--u));width:calc(8 * var(--u));aspect-ratio:1;border-radius:50%;background:#061b5dad;color:white;border:2px solid #ceecffac;font-size:calc(var(--u) * 1.7);display:grid;place-items:center }
 #touch #stick { left:4vw;bottom:calc(4 * var(--u));width:calc(17 * var(--u)) }
 #stick div { width:52%;aspect-ratio:1;border-radius:100%;background:#f4fcffba;pointer-events:none }
 #touch [data-key=shoot] { right:2vw;bottom:calc(9 * var(--u));width:calc(10 * var(--u));background:#dd4513d1 }
+#touch [data-key=shoot].volley { color:#091a4e;background:#6effff;border-color:white;box-shadow:0 0 0 .23em #6d36ff }
 #touch [data-key=pass] { right:calc(2vw + 10.5 * var(--u)) }
 #touch [data-key=call] { right:calc(2vw + 11.5 * var(--u));bottom:calc(14 * var(--u)) }
 #touch [data-key=dash] { right:calc(2vw + 19.5 * var(--u));bottom:calc(5 * var(--u)) }
@@ -238,6 +249,7 @@ time.low { color:#ff6542 }
 #panel.guide .controls { min-height:3.06cqw }
 @media (orientation:portrait) {
   #sprint,#signal,#feint { top:1.8cqh;font-size:2.1cqw }
+  #volley { top:13.5cqh;font-size:2.5cqw }
   #sprint,#feint { width:23cqw }
   #feint { left:auto;right:2.1cqw;width:26cqw }
   #signal { top:14cqh }

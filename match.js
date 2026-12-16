@@ -133,7 +133,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=5,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
+  const RULES=6,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -153,16 +153,16 @@ const Football=(()=>{
     return Math.hypot(dx-foot*ux,dy-foot*uy)<=TOUCH
   }
   // Distance in pitch units for shot power to drop by half. No clock-based decay.
-  const HALF_POWER={normal:620,drive:620,special:1140};
+  const HALF_POWER={normal:620,drive:620,volley:620,special:1140};
   const timers=['slide','stun','tackleCD','kick','immune','wait','dive','decision','fooled','read'];
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
   const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,dribbles:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
-    pressure:0,rangeFactor:0,corner:0});
+    pressure:0,rangeFactor:0,corner:0,lofted:false,volleyAim:null});
   function player(team,id){
     const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
     return {team,id,role,back:backStyles[id],home:x,lane:y,x:team?W-x:x,y:M+y,z:0,vx:0,vy:0,vz:0,dir:direction(team),run:0,
       speed:0,charge:0,hold:0,crossPrep:0,finishCut:null,dash:0,sprintCD:0,feint:null,impact:null,carry:null,
-      feints:FEINT_MAX,feintCD:0,pendingKick:false,...Object.fromEntries(timers.map(s=>[s,0]))}
+      feints:FEINT_MAX,feintCD:0,pendingKick:false,volley:null,...Object.fromEntries(timers.map(s=>[s,0]))}
   }
   class Match{
     constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=RULES}={}){
@@ -235,6 +235,10 @@ const Football=(()=>{
       }
       return best;
     }
+    receivePass(p){
+      const b=this.ball;
+      if(b.target&&b.last.team===p.team&&b.last!==p){this.gain(p.team,13);this.sides[p.team].passes++;this.notify('receive',p)}
+    }
     possess(p){
       const b=this.ball;
       if(b.owner!==p&&(b.owner===this.hero||p===this.hero))this.resetStreak();
@@ -243,7 +247,7 @@ const Football=(()=>{
       p.crossPrep=b.crossing&&b.target===p?Math.min(.12,b.age):0;
       p.finishCut=null;
       b.crossing=false;
-      if(b.target&&b.last.team===p.team&&b.last!==p){this.gain(p.team,13);this.sides[p.team].passes++;this.notify('receive',p)}
+      this.receivePass(p);
       if(b.owner){b.owner.charge=0;b.owner.feint=null;b.owner.pendingKick=false}
       Object.assign(b,{owner:p,last:p,z:0,vx:0,vy:0,vz:0,age:0,target:null,...clearShot()});
       p.hold=0;p.charge=0;p.immune=Math.max(.38,p.immune);p.dir=direction(p.team);
@@ -264,7 +268,7 @@ const Football=(()=>{
       const b=this.ball,[ux,uy]=unit(dx,dy);
       if(p===this.hero)this.resetStreak();
       this.cross=null;
-      Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,originX:b.x,originY:b.y,originZ:b.z});
+      Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,last:p,originX:b.x,originY:b.y,originZ:b.z});
       p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;
     }
     planCross(){
@@ -329,7 +333,11 @@ const Football=(()=>{
       const ty=clamp(choice.y+(spot?(spot.y-choice.y)*progress:choice.vy*lead),7,H-7);
       const flight=toHero?arrival:clamp(Math.hypot(tx-b.x,ty-b.y)/speed,.08,1.33);
       const velocity=Math.hypot(tx-b.x,ty-b.y)*.09/(1-Math.exp(-.09*flight));
-      this.release(p,tx-b.x,ty-b.y,velocity,Math.max(0,202*flight+(3-b.z)/flight));
+      // Float crosses to shin height. Keep short ground exchanges unchanged.
+      const height=this.rules>=6&&crossing?7:3;
+      this.release(p,tx-b.x,ty-b.y,velocity,Math.max(0,202*flight+(height-b.z)/flight));
+      b.lofted=this.rules>=6&&(crossing||flight>=.24);
+      b.volleyAim=null;
       b.target=choice;b.tx=tx;b.ty=ty;b.shot=false;b.magic=null;b.crossing=crossing;
       b.flight=flight;
       if(choice===this.hero)this.request=0;
@@ -353,13 +361,36 @@ const Football=(()=>{
       }
       return 1-space
     }
-    shoot(p,aim=0,magic=false){
+    volleyReady(){
+      const b=this.ball;
+      return b.lofted&&b.target===this.hero&&!b.owner&&available(this.hero)
+    }
+    tryVolley(p){
+      const b=this.ball;
+      if(!b.lofted||b.target!==p||b.z<4||b.vz>0||p.slide||p.stun||p.z)return false;
+      let aim=b.volleyAim;
+      if(p===this.hero){
+        if(aim===null)return false
+      }else{
+        // Only attack clear crosses near goal. Leave room for a called return.
+        const gap=goalDistance(1-p.team,p.x);
+        if(!b.crossing||p.role!=='forward'||gap>135||Math.abs(p.y-M)>90||
+          !p.team&&this.request>0||this.shotPressure(p)>=MARKED)return false;
+        const keeper=this.rosters[1-p.team][0];
+        aim=keeper.y+keeper.vy*.1>M?-1:1
+      }
+      this.receivePass(p);
+      b.crossing=false;
+      this.shoot(p,aim,false,true);
+      return true
+    }
+    shoot(p,aim=0,magic=false,volley=false){
       const b=this.ball,team=p.team,dir=direction(team),gx=team?0:W;
       const keeper=this.rosters[1-team][0];
       const y=aim?Math.sign(aim):keeper.y>M?-1:1;
       const shooting=p.profile.shot,pressure=this.shotPressure(p);
       let spread=5+(100-shooting)*.38+pressure*(80+(100-shooting)*.55);
-      if(this.rules>=4&&!team&&p!==this.hero&&p.hold>0&&p.hold<DRIVE){
+      if(!volley&&this.rules>=4&&!team&&p!==this.hero&&p.hold>0&&p.hold<DRIVE){
         // Pressure already includes a rushed release. Only add the remaining
         // first-touch error, which is smaller when anticipating a cross.
         const hurry=(p.crossPrep?24:33)*clamp((DRIVE-p.hold)/.05,0,1);
@@ -368,15 +399,18 @@ const Football=(()=>{
       const target=M+y*(aim?45:33)*(1-.42*pressure)+(this.random()-.5)*spread;
       const charged=p.charge>=DRIVE;
       const name=magic?this.clubs[team].effect:null;
-      const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):(charged?398:338)+(p.dash?37:0);
+      const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):(volley?460:charged?398:338)+(p.dash?37:0);
       const speed=baseSpeed*(1+(shooting-75)*.002)*(1-.24*pressure);
-      const tier=magic?'special':charged?'drive':'normal';
+      const tier=magic?'special':volley?'volley':charged?'drive':'normal';
       const dribbles=p===this.hero?this.streak.count:0;
       const boost=(p.dash?1.2:1)+(dribbles>=3?STREAK_BOOST:0);
-      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*boost*(1-.44*pressure);
-      p.dir=dir;this.attach(p);
+      const force=(magic?100:volley?58:charged?48:12)*(1+(shooting-98)*.004)*boost*(1-.44*pressure);
+      p.dir=dir;
+      // Strike at the real contact point, without a possession or immunity frame.
+      if(volley)p.volley={dx:b.x-p.x,dy:b.y-p.y,z:b.z};
+      else this.attach(p);
       const d=Math.hypot(target-b.y,gx-b.x),flight=Math.max(.06,d/speed);
-      const vz=clamp((16-b.z)/flight+202*flight,0,charged?94:155);
+      const vz=volley?clamp((11-b.z)/flight+202*flight,-90,85):clamp((16-b.z)/flight+202*flight,0,charged?94:155);
       this.release(p,gx-b.x,target-b.y,speed,vz);
       // Use goal-line depth for preparation time and actual placement for difficulty.
       // A cross-goal shot from the byline is still a close-range shot.
@@ -389,7 +423,10 @@ const Football=(()=>{
       if(magic){
         this.sides[team].power=0;
         this.freeze=.27;this.notify('special',p)
-      }else {this.gain(team,6);this.notify(charged?'drive':'shot',p)}
+      }else{
+        if(volley)this.freeze=.15;
+        this.gain(team,6);this.notify(volley?'volley':charged?'drive':'shot',p)
+      }
     }
     keeperReaction(keeper,shooter){
       const skill=keeper.team?this.difficulty:1,b=this.ball;
@@ -502,6 +539,10 @@ const Football=(()=>{
           const ready=this.sides[p.team].power>=100&&p.charge>=SPECIAL;
           if(!k.held||ready||p.charge>=.79)this.shoot(p,k.y,ready)
         }
+      }else if(this.rules>=6&&b.target===p&&!b.owner){
+        // Buffer a tap on this pass only. A missed reception must never turn into a slide.
+        if(k.shoot||k.held&&b.volleyAim===null)b.volleyAim=k.y||0;
+        else if(k.held&&k.y)b.volleyAim=k.y
       }else if(k.shoot&&!this.block&&b.owner?.team!==p.team){
         if(!b.owner&&!b.shot&&dist(p,b)<29&&Math.abs(p.z-b.z)<22){this.possess(p);this.shoot(p,k.y)}
         else if(!p.z)this.tackle(p,k)
@@ -852,7 +893,7 @@ const Football=(()=>{
       const b=this.ball,dir=direction(b.last.team),type=b.magic||'drive';
       const normalCost=16+p.profile.defense*.16;
       const cost=Math.round(normalCost*(type==='fire'?.72:1));
-      if(b.struck.has(p)||b.force<cost||b.tier==='normal'||b.tier==='drive'&&b.hits)return false;
+      if(b.struck.has(p)||b.force<cost||b.tier==='normal'||(b.tier==='drive'||b.tier==='volley')&&b.hits)return false;
       const speed=type==='fire'?400:type==='bolt'?175:type==='curve'?268:224;
       const [dx,dy]=blast&&dist(p,b)>0?unit(p.x-b.x,p.y-b.y):unit(dir,b.vy/600);
       this.knock(p,dx*speed,dy*speed,1.5,{type,sign:(Math.sign(dx)||dir)*p.dir});
@@ -974,6 +1015,13 @@ const Football=(()=>{
           }
           const reach=p===b.target||keeper?17:enemy&&b.target?12+(p.profile.defense-60)*.075:12;
           if(Math.abs(b.z-p.z)>(p===b.target||keeper?22:13)||range>reach)continue;
+          if(p===b.target&&this.rules>=6){
+            if(this.tryVolley(p))return;
+            if(p===this.hero&&b.volleyAim!==null&&!p.slide){
+              const aim=b.volleyAim;
+              this.possess(p);this.shoot(p,aim);return
+            }
+          }
         }
         this.possess(p);break
       }
@@ -995,8 +1043,8 @@ const Football=(()=>{
         }else b.z=b.originZ*(1-f)+13*f+arc*(b.magic==='fire'?6:19);
       }else{
         b.y+=dt*b.vy;b.z+=b.vz*dt;b.vz-=404*dt;
-        if(b.z<0){b.z=0;b.vz=b.vz< -49?-b.vz*.33:0}
-        const drag=Math.exp(-(b.z?.09:b.tier==='drive'?.61:1.08)*dt);
+        if(b.z<0){b.lofted=false;b.z=0;b.vz=b.vz< -49?-b.vz*.33:0}
+        const drag=Math.exp(-(b.z?.09:(b.tier==='drive'||b.tier==='volley')?.61:1.08)*dt);
         b.vx*=drag;b.vy*=drag
       }
       if(b.shot)this.attenuate(Math.hypot(b.x-x,b.y-y,b.z-z));
@@ -1050,6 +1098,7 @@ const Football=(()=>{
       if(input.call)this.callForBall();
       for(const p of this.players){
         for(const k of timers)if(p[k])p[k]=p[k]<=dt+1e-9?0:p[k]-dt;
+        if(!p.kick)p.volley=null;
         if(!p.stun)p.impact=null;
         this.updateSprint(p,dt);
         this.rechargeFeint(p,dt);

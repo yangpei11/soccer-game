@@ -60,6 +60,9 @@
         case 'pass':case 'receive':case 'post':tone(193,0,.13,.23,'triangle',57);tone(0,0,.055,.13);break;
         case 'shot':tone(324,0,.2,.32,'triangle',43);tone(0,0,.17,.24);break;
         case 'drive':tone(402,0,.29,.35,'triangle',38);tone(0,0,.25,.27);break;
+        case 'volley':
+          tone(510,0,.25,.38,'triangle',40);tone(0,0,.16,.25);
+          tone(466,.035,.17,.1,'square',1865);tone(920,.15,.32,.16,'triangle',115);break;
         case 'feint':tone(0,0,.095,.09);tone(520,.12,.12,.07,'triangle',1040);break;
         case 'dribble':seq(count>=3?[784,988,1175,1568]:count===2?[659,831,1047]:[523,784],.05,.09);break;
         case 'fooled':tone(365,0,.21,.055,'square',145);break;
@@ -347,7 +350,7 @@
     const rows=[['W A S D','移动','也可用方向键'],['J','射门 / 铲球','上下瞄准球门两角'],['K','传球 / 传中','方向键选队友'],['Space','要球','队友持球时按'],['L','冲刺 '+SPRINT+' 秒','点按一次，冷却 '+COOLDOWN+' 秒'],['I','假动作 × '+FEINT_MAX,'每 '+FEINT_CD+' 秒恢复 1 次']];
     show('guide','操作指南','<div class="controls"><span>按键</span><b>动作</b><span>提示</span></div>'+
       rows.map(([a,b,c])=>'<div class="controls"><span>'+keys(a)+'</span><b>'+b+'</b><span>'+c+'</span></div>').join('')+
-      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
+      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>队友传来高球时，提前点 <em>J</em> 凌空射门，可配合上、下键打两角。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
       button('返回','back','action'))
   }
   function pause(){
@@ -377,10 +380,12 @@
   const feint=$('#feint'),feintTime=$('#feint b'),stock=$('#feint strong'),charges=all('#feint i'),combo=$('#combo');
   const hits=$('#combo strong'),remaining=$('#combo span');
   const streak=$('#streak'),praise=$('#streak strong'),reward=$('#streak span'),streakBar=$('#streak i');
+  const volleyCue=$('#volley');
   let signalTime=0,comboTime=0;
   function goalBanner(team){
     const n=match.ball.dribbles,superGoal=n>=2&&team===0;
-    announce(superGoal?'SUPER GOAL!':'GOAL!',(superGoal?'连过 '+n+' 人　':'')+match.clubs[team].name+
+    const volley=match.ball.tier==='volley';
+    announce(volley?'VOLLEY GOAL!':superGoal?'SUPER GOAL!':'GOAL!',(volley?'凌空射门　':superGoal?'连过 '+n+' 人　':'')+match.clubs[team].name+
       '　'+match.sides[0].goals+' - '+match.sides[1].goals)
   }
   function message(text){
@@ -388,18 +393,19 @@
   }
   function event(e,p){
     audio.sound(e,match.streak.count);view.emit(e,p,match);
-    if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=Football.MARKED){
+    if((e==='shot'||e==='drive'||e==='special'||e==='volley')&&match.ball.pressure>=Football.MARKED){
       message(p===match.hero?'射门受到干扰！':p.team?'我方干扰了射门！':'队友射门受阻！')
     }
     switch(e){
       case 'dribble':
         if(!view.reduce)streak.animate([{scale:'1.23'},{scale:'1'}],{duration:205,easing:'ease-out'});
         break;
-      case 'shot':case 'drive':case 'special':{
+      case 'shot':case 'drive':case 'special':case 'volley':{
         const boost=(p.dash?20:0)+(match.ball.dribbles>=3?Football.STREAK_BOOST*100:0);
         if(e==='shot'&&match.ball.dribbles<3)break;
-        special=e==='special'?.96:.54;
-        const title=e==='shot'?'连击射门':e==='drive'?'大力抽射':match.clubs[p.team].power;
+        special=e==='special'?.96:e==='volley'?.8:.54;
+        const title=e==='volley'?'凌空射门':e==='shot'?'连击射门':e==='drive'?'大力抽射':match.clubs[p.team].power;
+        $('#special').classList.toggle('volley',e==='volley');
         $('#special').textContent=title+(boost?' +'+boost+'%':' !');
         hits.hidden=true;comboTime=0;
         $('#special').hidden=false;break
@@ -451,6 +457,14 @@
       if(marked&&signal.textContent!=='贴防中 · 射门受限')signal.textContent='贴防中 · 射门受限'
     }
     const shot=match.ball;
+    const volley=match.phase==='play'&&match.volleyReady();
+    volleyCue.hidden=!volley;
+    if(volley){
+      const armed=shot.volleyAim!==null;
+      const cue=armed?'准备凌空射门':touch.hidden?'J　凌空射门':'点按「凌空」射门';
+      if(volleyCue.textContent!==cue)volleyCue.textContent=cue;
+      volleyCue.classList.toggle('armed',armed)
+    }
     const run=match.streak;
     streak.hidden=match.phase!=='play'||!run.count;
     if(!streak.hidden){
@@ -490,7 +504,9 @@
     if(p.feintCD)charges[p.feints].style.setProperty('--pct',100*(1-p.feintCD/FEINT_CD)+'%');
     if(!touch.hidden){
       const attacking=match.ball.owner===p;
-      $('#touch [data-key=shoot]').textContent=attacking?'射门':'铲球';
+      const shootButton=$('#touch [data-key=shoot]');
+      shootButton.textContent=volley?'凌空':attacking||shot.target===p&&match.rules>=6?'射门':'铲球';
+      shootButton.classList.toggle('volley',volley);
       $('#touch [data-key=pass]').textContent=attacking&&match.cross?.receiver?'传中':'传球';
       $('#touch [data-key=pass]').classList.toggle('unavailable',!attacking);
       $('#touch [data-key=feint]').classList.toggle('unavailable',!attacking||!p.feints||!!p.feint||!!p.charge);
@@ -521,7 +537,7 @@
     $('#replayTitle').textContent='▶ 进球回放　'+(replay.index+1)+' / '+n;
     $('#replayInfo').textContent=clockText(goal.at)+'　'+goal.club+' · '+goal.player+'　'+goal.shot+
       (goal.dribbles>=2?' · 连过 '+goal.dribbles+' 人':'');
-    $('#replayGoal').textContent=goal.dribbles>=2?'SUPER GOAL!':'GOAL!';
+    $('#replayGoal').textContent=goal.shot==='凌空射门'?'VOLLEY GOAL!':goal.dribbles>=2?'SUPER GOAL!':'GOAL!';
     scoreboard(goal.frames[0]);
     drawReplay(true)
   }
@@ -536,7 +552,7 @@
         const frame=r.goal.frames[i];
         for(const [event,id] of frame.events){
           r.view.emit(event,event==='shock'?frame.ball:frame.players[id],frame);
-          if(['goal','shot','special','drive','launch','keeperFly','pass','save','dribble'].includes(event))audio.sound(event,frame.streak.count)
+          if(['goal','shot','special','drive','volley','launch','keeperFly','pass','save','dribble'].includes(event))audio.sound(event,frame.streak.count)
         }
       }
     }

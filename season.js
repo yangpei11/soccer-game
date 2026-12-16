@@ -132,7 +132,8 @@ const Season=(()=>{
       }else{
         if(scored){
           const p=m.ball.last,club=m.clubs[m.scorer];
-          const shot=p.team!==m.scorer?'乌龙球':m.ball.magic?club.power:m.ball.tier==='drive'?'大力抽射':m.ball.shot?'普通射门':'进球';
+          const shot=p.team!==m.scorer?'乌龙球':m.ball.magic?club.power:m.ball.tier==='volley'?'凌空射门':
+            m.ball.tier==='drive'?'大力抽射':m.ball.shot?'普通射门':'进球';
           const dribbles=m.ball.dribbles;
           if(dribbles<2&&this.recent.length>5*fps)this.recent=this.recent.slice(-5*fps);
           this.goals.push({club:club.name,player:p.profile.name,shot,dribbles,at:Math.floor(m.duration-m.time),
