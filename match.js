@@ -133,7 +133,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=4,MARKED=.35;
+  const RULES=5,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -156,7 +156,7 @@ const Football=(()=>{
   const HALF_POWER={normal:620,drive:620,special:1140};
   const timers=['slide','stun','tackleCD','kick','immune','wait','dive','decision','fooled','read'];
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
-  const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
+  const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,dribbles:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
     pressure:0,rangeFactor:0,corner:0});
   function player(team,id){
     const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
@@ -181,6 +181,7 @@ const Football=(()=>{
       this.defense=[null,null];this.cross=null;
       for(const q of this.players)Object.assign(q,player(q.team,q.id),{feints:q.feints,feintCD:q.feintCD});
       this.request=0;
+      this.resetStreak();
       const p=this.rosters[side][STRIKER];p.x=W/2-p.dir*12;p.y=M;p.immune=1.04;
       const rival=this.rosters[1-side][STRIKER];rival.x=W/2+p.dir*113;rival.y=M;
       this.block=null;
@@ -188,6 +189,43 @@ const Football=(()=>{
       this.notify('kickoff',side);
     }
     gain(team,value){const side=this.sides[team];side.power=clamp(side.power+value,0,100)}
+    resetStreak(){
+      this.streak={count:0,left:0,energy:0,duels:new Map(),beaten:new Set()}
+    }
+    updateStreak(dt){
+      const p=this.hero,s=this.streak;
+      if(this.rules<5||!p||this.ball.owner!==p)return;
+      if(s.left>0){
+        s.left=Math.max(0,s.left-dt);
+        if(s.left<1e-9){s.count=0;s.left=0}
+      }
+      // Register an actual challenge, then wait for 1P to get goal-side of
+      // that player with the ball. A fooled defender alone earns no credit.
+      for(const q of this.rosters[1]){
+        if(!q.id||s.beaten.has(q.id))continue;
+        const ahead=q.x-p.x,across=Math.abs(q.y-p.y);
+        const duel=s.duels.get(q.id);
+        if(!duel){
+          if((p.dash||p.feint)&&!q.stun&&ahead>2&&
+            (ahead<60&&across<42||p.feint&&q.fooled&&dist(q,p)<98)){
+            s.duels.set(q.id,{x:p.x,until:this.elapsed+1.35,fooled:!!q.fooled})
+          }
+          continue
+        }
+        // A fooled marker can run a long way in the opposite direction.
+        if(q.fooled)duel.fooled=true;
+        if(this.elapsed>duel.until||p.x<duel.x-24||(!duel.fooled&&across>90)){
+          s.duels.delete(q.id);continue
+        }
+        if(ahead>-7||p.x<duel.x+12)continue;
+        s.duels.delete(q.id);s.beaten.add(q.id);
+        s.count++;s.left=STREAK_TIME;
+        const before=this.sides[0].power;
+        if(s.count<=2)this.gain(0,s.count*5);
+        s.energy=Math.round(this.sides[0].power-before);
+        this.notify('dribble',p)
+      }
+    }
     nearest(team,target,skip=null,pressing=false){
       let best=null,least=Infinity;
       for(const p of this.rosters[team]){
@@ -199,6 +237,7 @@ const Football=(()=>{
     }
     possess(p){
       const b=this.ball;
+      if(b.owner!==p&&(b.owner===this.hero||p===this.hero))this.resetStreak();
       this.cross=null;
       // An intended receiver can start winding up while the cross is in flight.
       p.crossPrep=b.crossing&&b.target===p?Math.min(.12,b.age):0;
@@ -223,6 +262,7 @@ const Football=(()=>{
     }
     release(p,dx,dy,speed,vz){
       const b=this.ball,[ux,uy]=unit(dx,dy);
+      if(p===this.hero)this.resetStreak();
       this.cross=null;
       Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,originX:b.x,originY:b.y,originZ:b.z});
       p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;
@@ -331,7 +371,9 @@ const Football=(()=>{
       const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):(charged?398:338)+(p.dash?37:0);
       const speed=baseSpeed*(1+(shooting-75)*.002)*(1-.24*pressure);
       const tier=magic?'special':charged?'drive':'normal';
-      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*(p.dash?1.2:1)*(1-.44*pressure);
+      const dribbles=p===this.hero?this.streak.count:0;
+      const boost=(p.dash?1.2:1)+(dribbles>=3?STREAK_BOOST:0);
+      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*boost*(1-.44*pressure);
       p.dir=dir;this.attach(p);
       const d=Math.hypot(target-b.y,gx-b.x),flight=Math.max(.06,d/speed);
       const vz=clamp((16-b.z)/flight+202*flight,0,charged?94:155);
@@ -340,7 +382,7 @@ const Football=(()=>{
       // A cross-goal shot from the byline is still a close-range shot.
       const rangeFactor=this.rules===1?0:ease((Math.abs(gx-b.x)-175)/210);
       const corner=this.rules===1?0:ease((Math.abs(target-M)-30)/22);
-      Object.assign(b,{...clearShot(),shot:true,magic:name,tier,force,hits:0,struck:new Set(),pressure,rangeFactor,corner,
+      Object.assign(b,{...clearShot(),shot:true,magic:name,tier,force,dribbles,hits:0,struck:new Set(),pressure,rangeFactor,corner,
         reaction:this.keeperReaction(keeper,p),
         target:null,flight,endY:target,progress:0,travel:1});
       this.sides[team].shots++;
@@ -1032,10 +1074,11 @@ const Football=(()=>{
       b.spin+=(b.owner?b.owner.speed:Math.hypot(b.vx,b.vy))*dt*.13;
       if(this.block)this.carryBall(dt);
       else if(b.owner){this.attach(b.owner);this.contest()}else this.freeBall(dt);
+      if(this.phase==='play')this.updateStreak(dt);
       if(this.time<=0&&this.phase==='play'&&!this.block&&(!b.shot||b.age>4.5))this.end()
     }
     end(){this.phase='end';this.notify('end')}
   }
-  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,RADIUS,clamp,slideReach};
+  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,STREAK_TIME,STREAK_BOOST,RADIUS,clamp,slideReach};
 })();
 if(typeof module!=='undefined')module.exports=Football;

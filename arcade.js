@@ -49,7 +49,7 @@
       amp.gain.exponentialRampToValueAtTime(.0001,at+len);
       node.connect(amp);amp.connect(master);node.start(at);node.stop(at+len+.01)
     }
-    function sound(key){
+    function sound(key,count=0){
       if(!on||!ac)return;
       const seq=(notes,t=.075,vol=.11)=>notes.forEach((n,i)=>tone(n,i*t,t*2,vol));
       switch(key){
@@ -61,6 +61,7 @@
         case 'shot':tone(324,0,.2,.32,'triangle',43);tone(0,0,.17,.24);break;
         case 'drive':tone(402,0,.29,.35,'triangle',38);tone(0,0,.25,.27);break;
         case 'feint':tone(0,0,.095,.09);tone(520,.12,.12,.07,'triangle',1040);break;
+        case 'dribble':seq(count>=3?[784,988,1175,1568]:count===2?[659,831,1047]:[523,784],.05,.09);break;
         case 'fooled':tone(365,0,.21,.055,'square',145);break;
         case 'launch':case 'keeperFly':case 'shock':
           tone(180,0,.27,.24,'sawtooth',29);tone(0,0,.24,.27);tone(815,.04,.21,.07,'triangle',130);break;
@@ -346,7 +347,7 @@
     const rows=[['W A S D','移动','也可用方向键'],['J','射门 / 铲球','上下瞄准球门两角'],['K','传球 / 传中','方向键选队友'],['Space','要球','队友持球时按'],['L','冲刺 '+SPRINT+' 秒','点按一次，冷却 '+COOLDOWN+' 秒'],['I','假动作 × '+FEINT_MAX,'每 '+FEINT_CD+' 秒恢复 1 次']];
     show('guide','操作指南','<div class="controls"><span>按键</span><b>动作</b><span>提示</span></div>'+
       rows.map(([a,b,c])=>'<div class="controls"><span>'+keys(a)+'</span><b>'+b+'</b><span>'+c+'</span></div>').join('')+
-      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>。门将横移时，试试打反方向。按 <em>Esc</em> 暂停。</div>'+
+      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
       button('返回','back','action'))
   }
   function pause(){
@@ -375,21 +376,34 @@
   const signal=$('#signal'),sprint=$('#sprint'),bar=$('#sprint i'),sprintLabel=$('#sprint span'),sprintTime=$('#sprint b');
   const feint=$('#feint'),feintTime=$('#feint b'),stock=$('#feint strong'),charges=all('#feint i'),combo=$('#combo');
   const hits=$('#combo strong'),remaining=$('#combo span');
+  const streak=$('#streak'),praise=$('#streak strong'),reward=$('#streak span'),streakBar=$('#streak i');
   let signalTime=0,comboTime=0;
+  function goalBanner(team){
+    const n=match.ball.dribbles,superGoal=n>=2&&team===0;
+    announce(superGoal?'SUPER GOAL!':'GOAL!',(superGoal?'连过 '+n+' 人　':'')+match.clubs[team].name+
+      '　'+match.sides[0].goals+' - '+match.sides[1].goals)
+  }
   function message(text){
     signal.textContent=text;signal.hidden=false;signalTime=1.05
   }
   function event(e,p){
-    audio.sound(e);view.emit(e,p,match);
+    audio.sound(e,match.streak.count);view.emit(e,p,match);
     if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=Football.MARKED){
       message(p===match.hero?'射门受到干扰！':p.team?'我方干扰了射门！':'队友射门受阻！')
     }
     switch(e){
-      case 'drive':case 'special':
-        special=e==='drive'?.54:.96;
-        $('#special').textContent=(e==='drive'?'大力抽射':match.clubs[p.team].power)+(p.dash?' +20%':' !');
+      case 'dribble':
+        if(!view.reduce)streak.animate([{scale:'1.23'},{scale:'1'}],{duration:205,easing:'ease-out'});
+        break;
+      case 'shot':case 'drive':case 'special':{
+        const boost=(p.dash?20:0)+(match.ball.dribbles>=3?Football.STREAK_BOOST*100:0);
+        if(e==='shot'&&match.ball.dribbles<3)break;
+        special=e==='special'?.96:.54;
+        const title=e==='shot'?'连击射门':e==='drive'?'大力抽射':match.clubs[p.team].power;
+        $('#special').textContent=title+(boost?' +'+boost+'%':' !');
         hits.hidden=true;comboTime=0;
-        $('#special').hidden=false;break;
+        $('#special').hidden=false;break
+      }
       case 'kickoff':signalTime=comboTime=0;announce('开 球',p?'←  电脑开球':'我方开球  →');break;
       case 'needBall':message('带球时按 I 过人');break;
       case 'emptyFeint':message('假动作恢复中');break;
@@ -414,7 +428,7 @@
       case 'unavailable':message('队友持球时可要球');break;
       case 'receive':if(p===match.hero)signalTime=0;break;
       case 'whistle':$('#callout').hidden=true;break;
-      case 'goal':special=signalTime=0;announce('GOAL!',match.clubs[p].name+'　'+match.sides[0].goals+' - '+match.sides[1].goals);break;
+      case 'goal':special=signalTime=comboTime=0;goalBanner(p);break;
       case 'end':
         if(mode==='league'&&Season.finish(season,round,match.sides[0].goals,match.sides[1].goals,session.save()))persist();
         end();break
@@ -437,6 +451,18 @@
       if(marked&&signal.textContent!=='贴防中 · 射门受限')signal.textContent='贴防中 · 射门受限'
     }
     const shot=match.ball;
+    const run=match.streak;
+    streak.hidden=match.phase!=='play'||!run.count;
+    if(!streak.hidden){
+      const label=run.count>=3?'射门威力 +15%':run.energy?'能量 +'+run.energy:'能量已满';
+      const text='连过 '+run.count+' 人　'+label;
+      if(reward.textContent!==text){
+        streak.dataset.level=Math.min(3,run.count);
+        praise.textContent=run.count>=3?'UNSTOPPABLE!':run.count===2?'AMAZING!':'NICE!';
+        reward.textContent=text
+      }
+      streakBar.style.transform='scaleX('+run.left/Football.STREAK_TIME+')'
+    }
     if(match.phase==='play'&&shot.shot&&shot.tier!=='normal'&&!match.block){
       combo.hidden=false;
       const value='剩余威力 '+Math.round(shot.force);
@@ -493,7 +519,9 @@
     seek.max=goal.frames.length-1;seek.value=0;
     toggleButton.textContent='暂停';
     $('#replayTitle').textContent='▶ 进球回放　'+(replay.index+1)+' / '+n;
-    $('#replayInfo').textContent=clockText(goal.at)+'　'+goal.club+' · '+goal.player+'　'+goal.shot;
+    $('#replayInfo').textContent=clockText(goal.at)+'　'+goal.club+' · '+goal.player+'　'+goal.shot+
+      (goal.dribbles>=2?' · 连过 '+goal.dribbles+' 人':'');
+    $('#replayGoal').textContent=goal.dribbles>=2?'SUPER GOAL!':'GOAL!';
     scoreboard(goal.frames[0]);
     drawReplay(true)
   }
@@ -508,7 +536,7 @@
         const frame=r.goal.frames[i];
         for(const [event,id] of frame.events){
           r.view.emit(event,event==='shock'?frame.ball:frame.players[id],frame);
-          if(['goal','shot','special','drive','launch','keeperFly','pass','save'].includes(event))audio.sound(event)
+          if(['goal','shot','special','drive','launch','keeperFly','pass','save','dribble'].includes(event))audio.sound(event,frame.streak.count)
         }
       }
     }
@@ -551,7 +579,7 @@
     show('play');
     view.emit('kickoff');$('#callout').hidden=true;
     if(match.phase==='ready')announce('开 球',match.kicking?'←  电脑开球':'我方开球  →');
-    if(match.phase==='goal')announce('GOAL!',match.clubs[match.scorer].name);
+    if(match.phase==='goal')goalBanner(match.scorer);
     scoreboard(match);
     const sideTips=(player,ks)=>'<span><em>'+player+'</em>'+ks.map((k,i)=>keys(k)+['移动','射门/铲球','传球','冲刺','假动作','要球'][i]).join('')+'</span>';
     $('#tips').innerHTML=sideTips('1P',['WASD','J','K','L','I','Space'])+'<span><em>J 橙色松手抽射 · 满能量按到金色必杀</em>'+keys('Esc')+'暂停</span>';

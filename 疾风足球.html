@@ -229,6 +229,17 @@ time.low { color:#ff6542 }
 #sprint[data-phase=active] { --bar:#6aff95 }
 #sprint[data-phase=cool],#feint[data-phase=cool] { --bar:#ffd462 }
 #signal { left:auto;right:2.1cqw;color:#ffef79 }
+#streak { --accent:#73fff1;position:absolute;top:19.8cqh;left:2.5cqw;pointer-events:none;
+  font-size:1.22cqw;transform-origin:10% 50%;transform:skew(-9deg) rotate(-3deg);width:max-content }
+#streak[data-level="2"] { --accent:#c4a5ff }
+#streak[data-level="3"] { --accent:#ffe746 }
+#streak strong { display:block;color:var(--accent);font:1000 italic 2.23em/1 'Arial Black',Impact,sans-serif;
+  -webkit-text-stroke:.18em #06133d;paint-order:stroke fill;text-shadow:0 .1em #2451cf,0 .19em #06133d }
+#streak[data-level="3"] strong { text-shadow:0 .1em #ff5914,0 .19em #06133d }
+#streak span { display:block;background:#081544f2;margin-top:.5em;padding:.22em .68em;
+  border-left:.32em solid var(--accent);text-shadow:0 .1em #050d33 }
+#streak div { height:.26em;background:#243b77 }
+#streak i { display:block;height:100%;background:var(--accent);transform-origin:left }
 #combo { position:absolute;right:2.6cqw;top:18.6cqh;text-align:right;transform-origin:90% 50%;transform:skew(-11deg) rotate(-4deg);pointer-events:none }
 #combo strong { font:1000 italic 3.2cqw/1 'Arial Black',Impact,sans-serif;letter-spacing:.03em;color:#ffe843;-webkit-text-stroke:.19em var(--ink);paint-order:stroke fill;text-shadow:0 .105em #fb491c,0 .2em var(--ink) }
 #combo span { display:block;width:max-content;margin:.64cqw 0 0 auto;padding:.18em .7em;background:#081544f2;font-size:1.18cqw;border-right:.3em solid #ffb933 }
@@ -238,6 +249,8 @@ time.low { color:#ff6542 }
   #sprint,#feint { width:23cqw }
   #feint { left:auto;right:2.1cqw;width:26cqw }
   #signal { top:14cqh }
+  #streak { top:14cqh;font-size:1.95cqw }
+  #streak strong { font-size:1.72em }
   #combo { top:24cqh }
   #combo span { font-size:2.1cqw }
 }
@@ -421,6 +434,9 @@ time.low { color:#ff6542 }
       <div id="sprint"><span></span><b></b><div><i></i></div></div>
       <div id="feint"><span>假动作 <strong></strong></span><b></b><div><i></i><i></i><i></i></div></div>
       <div id="signal" role="status" hidden></div>
+      <div id="streak" role="status" hidden>
+        <strong></strong><span></span><div><i></i></div>
+      </div>
       <div id="combo" hidden><strong></strong><span></span></div>
       <div id="tips"></div>
       <div id="callout" hidden><strong></strong><span></span></div>
@@ -696,7 +712,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=4,MARKED=.35;
+  const RULES=5,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -719,7 +735,7 @@ const Football=(()=>{
   const HALF_POWER={normal:620,drive:620,special:1140};
   const timers=['slide','stun','tackleCD','kick','immune','wait','dive','decision','fooled','read'];
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
-  const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
+  const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,dribbles:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
     pressure:0,rangeFactor:0,corner:0});
   function player(team,id){
     const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
@@ -744,6 +760,7 @@ const Football=(()=>{
       this.defense=[null,null];this.cross=null;
       for(const q of this.players)Object.assign(q,player(q.team,q.id),{feints:q.feints,feintCD:q.feintCD});
       this.request=0;
+      this.resetStreak();
       const p=this.rosters[side][STRIKER];p.x=W/2-p.dir*12;p.y=M;p.immune=1.04;
       const rival=this.rosters[1-side][STRIKER];rival.x=W/2+p.dir*113;rival.y=M;
       this.block=null;
@@ -751,6 +768,43 @@ const Football=(()=>{
       this.notify('kickoff',side);
     }
     gain(team,value){const side=this.sides[team];side.power=clamp(side.power+value,0,100)}
+    resetStreak(){
+      this.streak={count:0,left:0,energy:0,duels:new Map(),beaten:new Set()}
+    }
+    updateStreak(dt){
+      const p=this.hero,s=this.streak;
+      if(this.rules<5||!p||this.ball.owner!==p)return;
+      if(s.left>0){
+        s.left=Math.max(0,s.left-dt);
+        if(s.left<1e-9){s.count=0;s.left=0}
+      }
+      // Register an actual challenge, then wait for 1P to get goal-side of
+      // that player with the ball. A fooled defender alone earns no credit.
+      for(const q of this.rosters[1]){
+        if(!q.id||s.beaten.has(q.id))continue;
+        const ahead=q.x-p.x,across=Math.abs(q.y-p.y);
+        const duel=s.duels.get(q.id);
+        if(!duel){
+          if((p.dash||p.feint)&&!q.stun&&ahead>2&&
+            (ahead<60&&across<42||p.feint&&q.fooled&&dist(q,p)<98)){
+            s.duels.set(q.id,{x:p.x,until:this.elapsed+1.35,fooled:!!q.fooled})
+          }
+          continue
+        }
+        // A fooled marker can run a long way in the opposite direction.
+        if(q.fooled)duel.fooled=true;
+        if(this.elapsed>duel.until||p.x<duel.x-24||(!duel.fooled&&across>90)){
+          s.duels.delete(q.id);continue
+        }
+        if(ahead>-7||p.x<duel.x+12)continue;
+        s.duels.delete(q.id);s.beaten.add(q.id);
+        s.count++;s.left=STREAK_TIME;
+        const before=this.sides[0].power;
+        if(s.count<=2)this.gain(0,s.count*5);
+        s.energy=Math.round(this.sides[0].power-before);
+        this.notify('dribble',p)
+      }
+    }
     nearest(team,target,skip=null,pressing=false){
       let best=null,least=Infinity;
       for(const p of this.rosters[team]){
@@ -762,6 +816,7 @@ const Football=(()=>{
     }
     possess(p){
       const b=this.ball;
+      if(b.owner!==p&&(b.owner===this.hero||p===this.hero))this.resetStreak();
       this.cross=null;
       // An intended receiver can start winding up while the cross is in flight.
       p.crossPrep=b.crossing&&b.target===p?Math.min(.12,b.age):0;
@@ -786,6 +841,7 @@ const Football=(()=>{
     }
     release(p,dx,dy,speed,vz){
       const b=this.ball,[ux,uy]=unit(dx,dy);
+      if(p===this.hero)this.resetStreak();
       this.cross=null;
       Object.assign(b,{vx:speed*ux,vy:speed*uy,vz,age:0,owner:null,originX:b.x,originY:b.y,originZ:b.z});
       p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;
@@ -894,7 +950,9 @@ const Football=(()=>{
       const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):(charged?398:338)+(p.dash?37:0);
       const speed=baseSpeed*(1+(shooting-75)*.002)*(1-.24*pressure);
       const tier=magic?'special':charged?'drive':'normal';
-      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*(p.dash?1.2:1)*(1-.44*pressure);
+      const dribbles=p===this.hero?this.streak.count:0;
+      const boost=(p.dash?1.2:1)+(dribbles>=3?STREAK_BOOST:0);
+      const force=(magic?100:charged?48:12)*(1+(shooting-98)*.004)*boost*(1-.44*pressure);
       p.dir=dir;this.attach(p);
       const d=Math.hypot(target-b.y,gx-b.x),flight=Math.max(.06,d/speed);
       const vz=clamp((16-b.z)/flight+202*flight,0,charged?94:155);
@@ -903,7 +961,7 @@ const Football=(()=>{
       // A cross-goal shot from the byline is still a close-range shot.
       const rangeFactor=this.rules===1?0:ease((Math.abs(gx-b.x)-175)/210);
       const corner=this.rules===1?0:ease((Math.abs(target-M)-30)/22);
-      Object.assign(b,{...clearShot(),shot:true,magic:name,tier,force,hits:0,struck:new Set(),pressure,rangeFactor,corner,
+      Object.assign(b,{...clearShot(),shot:true,magic:name,tier,force,dribbles,hits:0,struck:new Set(),pressure,rangeFactor,corner,
         reaction:this.keeperReaction(keeper,p),
         target:null,flight,endY:target,progress:0,travel:1});
       this.sides[team].shots++;
@@ -1595,11 +1653,12 @@ const Football=(()=>{
       b.spin+=(b.owner?b.owner.speed:Math.hypot(b.vx,b.vy))*dt*.13;
       if(this.block)this.carryBall(dt);
       else if(b.owner){this.attach(b.owner);this.contest()}else this.freeBall(dt);
+      if(this.phase==='play')this.updateStreak(dt);
       if(this.time<=0&&this.phase==='play'&&!this.block&&(!b.shot||b.age>4.5))this.end()
     }
     end(){this.phase='end';this.notify('end')}
   }
-  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,RADIUS,clamp,slideReach};
+  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,STREAK_TIME,STREAK_BOOST,RADIUS,clamp,slideReach};
 })();
 if(typeof module!=='undefined')module.exports=Football;
 
@@ -1712,20 +1771,19 @@ const Season=(()=>{
     return s
   }
 
-  // Keep five seconds of render poses, not images. A goal pins the preceding
-  // frames plus its first second of celebration until the match is discarded.
+  // The usual five-second buffer grows only during a dribble streak.
   function snapshot(m,events){
     const players=m.players.map(p=>({...p,feint:p.feint&&{...p.feint},carry:p.carry&&{...p.carry}}));
     const copy=p=>p&&players[m.players.indexOf(p)];
-    const {x,y,z,vx,spin,tier,magic,last,owner}=m.ball;
+    const {x,y,z,vx,spin,tier,magic,last,owner,dribbles}=m.ball;
     return {clubs:m.clubs,kits:m.kits,players,hero:copy(m.hero),sides:m.sides.map(s=>({...s})),
       phase:m.phase,delay:m.delay,freeze:m.freeze,time:m.time,scorer:m.scorer,block:!!m.block,
-      ball:{x,y,z,vx,spin,tier,magic,last:copy(last),owner:copy(owner)},events}
+      streak:{count:m.streak.count},ball:{x,y,z,vx,spin,tier,magic,dribbles,last:copy(last),owner:copy(owner)},events}
   }
   class Highlights{
-    constructor(){this.goals=[];this.recent=[];this.events=[];this.count=0}
+    constructor(){this.goals=[];this.recent=[];this.events=[];this.count=0;this.runFrames=0}
     capture(m){
-      if(m.phase==='ready'){this.recent.length=0;this.events.length=0;return}
+      if(m.phase==='ready'){this.recent.length=0;this.events.length=0;this.runFrames=0;return}
       if(m.phase==='end')return;
       const goal=m.phase==='goal',scored=goal&&this.goals.length<m.sides[0].goals+m.sides[1].goals;
       if(!scored&&++this.count<120/fps)return;
@@ -1733,12 +1791,17 @@ const Season=(()=>{
       if(goal&&m.delay<1.05)return;
       const frame=snapshot(m,this.events);this.events=[];
       if(!goal){
-        this.recent.push(frame);if(this.recent.length>5*fps)this.recent.shift();
+        this.runFrames=m.streak.count||m.ball.dribbles?this.runFrames+1:0;
+        const keep=Math.max(5*fps,this.runFrames+2*fps);
+        this.recent.push(frame);
+        if(this.recent.length>keep)this.recent.splice(0,this.recent.length-keep);
       }else{
         if(scored){
           const p=m.ball.last,club=m.clubs[m.scorer];
           const shot=p.team!==m.scorer?'乌龙球':m.ball.magic?club.power:m.ball.tier==='drive'?'大力抽射':m.ball.shot?'普通射门':'进球';
-          this.goals.push({club:club.name,player:p.profile.name,shot,at:Math.floor(m.duration-m.time),
+          const dribbles=m.ball.dribbles;
+          if(dribbles<2&&this.recent.length>5*fps)this.recent=this.recent.slice(-5*fps);
+          this.goals.push({club:club.name,player:p.profile.name,shot,dribbles,at:Math.floor(m.duration-m.time),
             strike:this.recent.length,frames:this.recent});
           this.recent=[]
         }
@@ -2284,8 +2347,20 @@ const Graphics=(()=>{
     }
     emit(e,p,m){
       if(e==='kickoff'){this.camera=W/2;this.zoom=1;this.fx.length=this.trail.length=this.rings.length=0;return}
-      if(e==='goal'){this.shake=7;this.burst(m.ball,60,gold,145);return}
+      if(e==='goal'){
+        this.shake=7;this.burst(m.ball,60,gold,145);
+        if(m.ball.dribbles>=2&&!this.reduce){
+          this.burst(m.hero,40,'#6ffaff',112);
+          this.rings.push({x:m.hero.x,y:m.hero.y,z:0,age:0,col:gold,ground:true})
+        }
+        return
+      }
       if(!p||typeof p!=='object')return;
+      if(e==='dribble'&&!this.reduce){
+        const col=m.streak.count>=3?gold:'#63fff2';
+        this.burst(p,16,col,86);
+        this.rings.push({x:p.x,y:p.y,z:0,age:0,col,ground:true})
+      }
       if(e==='special'){this.shake=5;this.burst(m.ball,26,m.clubs[p.team].glow,120)}
       if(e==='drive'){this.shake=2;this.burst(m.ball,17,'#ff991a',88)}
       if(e==='feint')this.burst(p,9,'#de9cff',50);
@@ -2371,7 +2446,7 @@ const Graphics=(()=>{
         const off=(this.t*96+j*11)%28;box(c,x-p.dir*(9+off),y-j*3,5,1,'#ffffcbc4')
       }
       const cy=round(y-up);
-      if(p.feint&&p.feint.time>.12&&!this.reduce){
+      if(!this.reduce&&(p.feint&&p.feint.time>.12||selected&&m.streak.count>=2&&p.dash&&p.speed>55)){
         for(let j=2;j>=1;j--){
           c.save();c.globalAlpha=.17*(3-j);
           c.translate(x-p.vx*.032*j*this.zoom,cy-p.vy*.032*j*depth);
@@ -2599,7 +2674,7 @@ const Graphics=(()=>{
       amp.gain.exponentialRampToValueAtTime(.0001,at+len);
       node.connect(amp);amp.connect(master);node.start(at);node.stop(at+len+.01)
     }
-    function sound(key){
+    function sound(key,count=0){
       if(!on||!ac)return;
       const seq=(notes,t=.075,vol=.11)=>notes.forEach((n,i)=>tone(n,i*t,t*2,vol));
       switch(key){
@@ -2611,6 +2686,7 @@ const Graphics=(()=>{
         case 'shot':tone(324,0,.2,.32,'triangle',43);tone(0,0,.17,.24);break;
         case 'drive':tone(402,0,.29,.35,'triangle',38);tone(0,0,.25,.27);break;
         case 'feint':tone(0,0,.095,.09);tone(520,.12,.12,.07,'triangle',1040);break;
+        case 'dribble':seq(count>=3?[784,988,1175,1568]:count===2?[659,831,1047]:[523,784],.05,.09);break;
         case 'fooled':tone(365,0,.21,.055,'square',145);break;
         case 'launch':case 'keeperFly':case 'shock':
           tone(180,0,.27,.24,'sawtooth',29);tone(0,0,.24,.27);tone(815,.04,.21,.07,'triangle',130);break;
@@ -2896,7 +2972,7 @@ const Graphics=(()=>{
     const rows=[['W A S D','移动','也可用方向键'],['J','射门 / 铲球','上下瞄准球门两角'],['K','传球 / 传中','方向键选队友'],['Space','要球','队友持球时按'],['L','冲刺 '+SPRINT+' 秒','点按一次，冷却 '+COOLDOWN+' 秒'],['I','假动作 × '+FEINT_MAX,'每 '+FEINT_CD+' 秒恢复 1 次']];
     show('guide','操作指南','<div class="controls"><span>按键</span><b>动作</b><span>提示</span></div>'+
       rows.map(([a,b,c])=>'<div class="controls"><span>'+keys(a)+'</span><b>'+b+'</b><span>'+c+'</span></div>').join('')+
-      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>。门将横移时，试试打反方向。按 <em>Esc</em> 暂停。</div>'+
+      '<div class="rule">7 对 7，你控制 <em>1P</em> 前锋向右进攻。队友头顶出现绿箭头时按 <em>K</em> 传中。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
       button('返回','back','action'))
   }
   function pause(){
@@ -2925,21 +3001,34 @@ const Graphics=(()=>{
   const signal=$('#signal'),sprint=$('#sprint'),bar=$('#sprint i'),sprintLabel=$('#sprint span'),sprintTime=$('#sprint b');
   const feint=$('#feint'),feintTime=$('#feint b'),stock=$('#feint strong'),charges=all('#feint i'),combo=$('#combo');
   const hits=$('#combo strong'),remaining=$('#combo span');
+  const streak=$('#streak'),praise=$('#streak strong'),reward=$('#streak span'),streakBar=$('#streak i');
   let signalTime=0,comboTime=0;
+  function goalBanner(team){
+    const n=match.ball.dribbles,superGoal=n>=2&&team===0;
+    announce(superGoal?'SUPER GOAL!':'GOAL!',(superGoal?'连过 '+n+' 人　':'')+match.clubs[team].name+
+      '　'+match.sides[0].goals+' - '+match.sides[1].goals)
+  }
   function message(text){
     signal.textContent=text;signal.hidden=false;signalTime=1.05
   }
   function event(e,p){
-    audio.sound(e);view.emit(e,p,match);
+    audio.sound(e,match.streak.count);view.emit(e,p,match);
     if((e==='shot'||e==='drive'||e==='special')&&match.ball.pressure>=Football.MARKED){
       message(p===match.hero?'射门受到干扰！':p.team?'我方干扰了射门！':'队友射门受阻！')
     }
     switch(e){
-      case 'drive':case 'special':
-        special=e==='drive'?.54:.96;
-        $('#special').textContent=(e==='drive'?'大力抽射':match.clubs[p.team].power)+(p.dash?' +20%':' !');
+      case 'dribble':
+        if(!view.reduce)streak.animate([{scale:'1.23'},{scale:'1'}],{duration:205,easing:'ease-out'});
+        break;
+      case 'shot':case 'drive':case 'special':{
+        const boost=(p.dash?20:0)+(match.ball.dribbles>=3?Football.STREAK_BOOST*100:0);
+        if(e==='shot'&&match.ball.dribbles<3)break;
+        special=e==='special'?.96:.54;
+        const title=e==='shot'?'连击射门':e==='drive'?'大力抽射':match.clubs[p.team].power;
+        $('#special').textContent=title+(boost?' +'+boost+'%':' !');
         hits.hidden=true;comboTime=0;
-        $('#special').hidden=false;break;
+        $('#special').hidden=false;break
+      }
       case 'kickoff':signalTime=comboTime=0;announce('开 球',p?'←  电脑开球':'我方开球  →');break;
       case 'needBall':message('带球时按 I 过人');break;
       case 'emptyFeint':message('假动作恢复中');break;
@@ -2964,7 +3053,7 @@ const Graphics=(()=>{
       case 'unavailable':message('队友持球时可要球');break;
       case 'receive':if(p===match.hero)signalTime=0;break;
       case 'whistle':$('#callout').hidden=true;break;
-      case 'goal':special=signalTime=0;announce('GOAL!',match.clubs[p].name+'　'+match.sides[0].goals+' - '+match.sides[1].goals);break;
+      case 'goal':special=signalTime=comboTime=0;goalBanner(p);break;
       case 'end':
         if(mode==='league'&&Season.finish(season,round,match.sides[0].goals,match.sides[1].goals,session.save()))persist();
         end();break
@@ -2987,6 +3076,18 @@ const Graphics=(()=>{
       if(marked&&signal.textContent!=='贴防中 · 射门受限')signal.textContent='贴防中 · 射门受限'
     }
     const shot=match.ball;
+    const run=match.streak;
+    streak.hidden=match.phase!=='play'||!run.count;
+    if(!streak.hidden){
+      const label=run.count>=3?'射门威力 +15%':run.energy?'能量 +'+run.energy:'能量已满';
+      const text='连过 '+run.count+' 人　'+label;
+      if(reward.textContent!==text){
+        streak.dataset.level=Math.min(3,run.count);
+        praise.textContent=run.count>=3?'UNSTOPPABLE!':run.count===2?'AMAZING!':'NICE!';
+        reward.textContent=text
+      }
+      streakBar.style.transform='scaleX('+run.left/Football.STREAK_TIME+')'
+    }
     if(match.phase==='play'&&shot.shot&&shot.tier!=='normal'&&!match.block){
       combo.hidden=false;
       const value='剩余威力 '+Math.round(shot.force);
@@ -3043,7 +3144,9 @@ const Graphics=(()=>{
     seek.max=goal.frames.length-1;seek.value=0;
     toggleButton.textContent='暂停';
     $('#replayTitle').textContent='▶ 进球回放　'+(replay.index+1)+' / '+n;
-    $('#replayInfo').textContent=clockText(goal.at)+'　'+goal.club+' · '+goal.player+'　'+goal.shot;
+    $('#replayInfo').textContent=clockText(goal.at)+'　'+goal.club+' · '+goal.player+'　'+goal.shot+
+      (goal.dribbles>=2?' · 连过 '+goal.dribbles+' 人':'');
+    $('#replayGoal').textContent=goal.dribbles>=2?'SUPER GOAL!':'GOAL!';
     scoreboard(goal.frames[0]);
     drawReplay(true)
   }
@@ -3058,7 +3161,7 @@ const Graphics=(()=>{
         const frame=r.goal.frames[i];
         for(const [event,id] of frame.events){
           r.view.emit(event,event==='shock'?frame.ball:frame.players[id],frame);
-          if(['goal','shot','special','drive','launch','keeperFly','pass','save'].includes(event))audio.sound(event)
+          if(['goal','shot','special','drive','launch','keeperFly','pass','save','dribble'].includes(event))audio.sound(event,frame.streak.count)
         }
       }
     }
@@ -3101,7 +3204,7 @@ const Graphics=(()=>{
     show('play');
     view.emit('kickoff');$('#callout').hidden=true;
     if(match.phase==='ready')announce('开 球',match.kicking?'←  电脑开球':'我方开球  →');
-    if(match.phase==='goal')announce('GOAL!',match.clubs[match.scorer].name);
+    if(match.phase==='goal')goalBanner(match.scorer);
     scoreboard(match);
     const sideTips=(player,ks)=>'<span><em>'+player+'</em>'+ks.map((k,i)=>keys(k)+['移动','射门/铲球','传球','冲刺','假动作','要球'][i]).join('')+'</span>';
     $('#tips').innerHTML=sideTips('1P',['WASD','J','K','L','I','Space'])+'<span><em>J 橙色松手抽射 · 满能量按到金色必杀</em>'+keys('Esc')+'暂停</span>';

@@ -173,8 +173,20 @@ const Graphics=(()=>{
     }
     emit(e,p,m){
       if(e==='kickoff'){this.camera=W/2;this.zoom=1;this.fx.length=this.trail.length=this.rings.length=0;return}
-      if(e==='goal'){this.shake=7;this.burst(m.ball,60,gold,145);return}
+      if(e==='goal'){
+        this.shake=7;this.burst(m.ball,60,gold,145);
+        if(m.ball.dribbles>=2&&!this.reduce){
+          this.burst(m.hero,40,'#6ffaff',112);
+          this.rings.push({x:m.hero.x,y:m.hero.y,z:0,age:0,col:gold,ground:true})
+        }
+        return
+      }
       if(!p||typeof p!=='object')return;
+      if(e==='dribble'&&!this.reduce){
+        const col=m.streak.count>=3?gold:'#63fff2';
+        this.burst(p,16,col,86);
+        this.rings.push({x:p.x,y:p.y,z:0,age:0,col,ground:true})
+      }
       if(e==='special'){this.shake=5;this.burst(m.ball,26,m.clubs[p.team].glow,120)}
       if(e==='drive'){this.shake=2;this.burst(m.ball,17,'#ff991a',88)}
       if(e==='feint')this.burst(p,9,'#de9cff',50);
@@ -260,7 +272,7 @@ const Graphics=(()=>{
         const off=(this.t*96+j*11)%28;box(c,x-p.dir*(9+off),y-j*3,5,1,'#ffffcbc4')
       }
       const cy=round(y-up);
-      if(p.feint&&p.feint.time>.12&&!this.reduce){
+      if(!this.reduce&&(p.feint&&p.feint.time>.12||selected&&m.streak.count>=2&&p.dash&&p.speed>55)){
         for(let j=2;j>=1;j--){
           c.save();c.globalAlpha=.17*(3-j);
           c.translate(x-p.vx*.032*j*this.zoom,cy-p.vy*.032*j*depth);

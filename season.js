@@ -105,20 +105,19 @@ const Season=(()=>{
     return s
   }
 
-  // Keep five seconds of render poses, not images. A goal pins the preceding
-  // frames plus its first second of celebration until the match is discarded.
+  // The usual five-second buffer grows only during a dribble streak.
   function snapshot(m,events){
     const players=m.players.map(p=>({...p,feint:p.feint&&{...p.feint},carry:p.carry&&{...p.carry}}));
     const copy=p=>p&&players[m.players.indexOf(p)];
-    const {x,y,z,vx,spin,tier,magic,last,owner}=m.ball;
+    const {x,y,z,vx,spin,tier,magic,last,owner,dribbles}=m.ball;
     return {clubs:m.clubs,kits:m.kits,players,hero:copy(m.hero),sides:m.sides.map(s=>({...s})),
       phase:m.phase,delay:m.delay,freeze:m.freeze,time:m.time,scorer:m.scorer,block:!!m.block,
-      ball:{x,y,z,vx,spin,tier,magic,last:copy(last),owner:copy(owner)},events}
+      streak:{count:m.streak.count},ball:{x,y,z,vx,spin,tier,magic,dribbles,last:copy(last),owner:copy(owner)},events}
   }
   class Highlights{
-    constructor(){this.goals=[];this.recent=[];this.events=[];this.count=0}
+    constructor(){this.goals=[];this.recent=[];this.events=[];this.count=0;this.runFrames=0}
     capture(m){
-      if(m.phase==='ready'){this.recent.length=0;this.events.length=0;return}
+      if(m.phase==='ready'){this.recent.length=0;this.events.length=0;this.runFrames=0;return}
       if(m.phase==='end')return;
       const goal=m.phase==='goal',scored=goal&&this.goals.length<m.sides[0].goals+m.sides[1].goals;
       if(!scored&&++this.count<120/fps)return;
@@ -126,12 +125,17 @@ const Season=(()=>{
       if(goal&&m.delay<1.05)return;
       const frame=snapshot(m,this.events);this.events=[];
       if(!goal){
-        this.recent.push(frame);if(this.recent.length>5*fps)this.recent.shift();
+        this.runFrames=m.streak.count||m.ball.dribbles?this.runFrames+1:0;
+        const keep=Math.max(5*fps,this.runFrames+2*fps);
+        this.recent.push(frame);
+        if(this.recent.length>keep)this.recent.splice(0,this.recent.length-keep);
       }else{
         if(scored){
           const p=m.ball.last,club=m.clubs[m.scorer];
           const shot=p.team!==m.scorer?'乌龙球':m.ball.magic?club.power:m.ball.tier==='drive'?'大力抽射':m.ball.shot?'普通射门':'进球';
-          this.goals.push({club:club.name,player:p.profile.name,shot,at:Math.floor(m.duration-m.time),
+          const dribbles=m.ball.dribbles;
+          if(dribbles<2&&this.recent.length>5*fps)this.recent=this.recent.slice(-5*fps);
+          this.goals.push({club:club.name,player:p.profile.name,shot,dribbles,at:Math.floor(m.duration-m.time),
             strike:this.recent.length,frames:this.recent});
           this.recent=[]
         }
