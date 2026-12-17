@@ -37,12 +37,15 @@ const Season=(()=>{
   function settings(s,r){
     return {teams:[s.club,fixture(s,r).opponent],difficulty:s.difficulty,duration:s.duration}
   }
-  const strength=clubs.map(club=>{
-    const [g,w,a,b,m,f,t]=rosterFor(club,1);
-    return {attack:(w.pass+m.dribble+f.shot+t.shot+t.pace)/5,
-      defend:(a.press+a.defense+b.defense+m.defense+g.defense)/5}
+  const ratings=rules=>clubs.map(club=>{
+    const [g,w,a,b,m,f,t,pivot]=rosterFor(club,1,rules);
+    const attack=w.pass+m.dribble+f.shot+t.shot+t.pace;
+    const defend=a.press+a.defense+b.defense+m.defense+g.defense;
+    if(!pivot)return {attack:attack/5,defend:defend/5};
+    return {attack:(attack+pivot.pass)/6,defend:(defend+(pivot.press+pivot.defense)/2)/6}
   });
-  function simulate(home,away,duration,random){
+  const seven=ratings(9),eight=ratings(RULES);
+  function simulate(home,away,duration,random,strength){
     // A scoring rate per side weighted by finishers, creators and opposition defence.
     function goals(a,b,bonus){
       const rate=Math.max(.25,1.34+bonus+(strength[a].attack-strength[b].defend)*.075)*duration/120;
@@ -57,10 +60,11 @@ const Season=(()=>{
   function finish(s,round,ours,theirs,log){
     if(round!==s.results.length||round>=rounds)return false;
     const random=generator(s.seed+round+1);
+    const strength=rulesFor(log)<10?seven:eight;
     s.results.push(fixtures(s,round).map(([a,b])=>{
       if(a===s.club)return [ours,theirs];
       if(b===s.club)return [theirs,ours];
-      return simulate(a,b,s.duration,random)
+      return simulate(a,b,s.duration,random,strength)
     }));
     s.last=ours+theirs?log:null;
     s.pending=null;
@@ -110,7 +114,7 @@ const Season=(()=>{
     const players=m.players.map(p=>({...p,feint:p.feint&&{...p.feint},carry:p.carry&&{...p.carry}}));
     const copy=p=>p&&players[m.players.indexOf(p)];
     const {x,y,z,vx,spin,tier,magic,last,owner,dribbles}=m.ball;
-    return {clubs:m.clubs,kits:m.kits,players,hero:copy(m.hero),sides:m.sides.map(s=>({...s})),
+    return {H:m.H,clubs:m.clubs,kits:m.kits,players,hero:copy(m.hero),sides:m.sides.map(s=>({...s})),
       phase:m.phase,delay:m.delay,freeze:m.freeze,time:m.time,scorer:m.scorer,block:!!m.block,
       streak:{count:m.streak.count},ball:{x,y,z,vx,spin,tier,magic,dribbles,last:copy(last),owner:copy(owner)},events}
   }
@@ -145,12 +149,12 @@ const Season=(()=>{
     }
   }
   const flags=['shoot','held','pass','call','dash','feint'];
+  // Input logs created before the first rules change had no version number.
+  const rulesFor=log=>log?.rules??(log?.runs.length?1:RULES);
   class Session{
     constructor(options,log=null){
       this.seed=log?.seed??randomSeed();this.runs=[];this.highlights=new Highlights();
-      // A log without a rules version was recorded before the defending update.
-      // Keep that match on its original rules, including when resuming mid-game.
-      const rules=log?.rules??(log?.runs.length?1:RULES);
+      const rules=rulesFor(log);
       this.match=new Match({...options,random:generator(this.seed),rules});
       this.match.notify=(e,p)=>{
         if(e!=='kickoff'&&e!=='end')this.highlights.events.push([e,this.match.players.indexOf(p)]);
@@ -176,6 +180,6 @@ const Season=(()=>{
     }
     save(){return {seed:this.seed,rules:this.match.rules,runs:this.runs.map(row=>row.slice())}}
   }
-  return {create,fixtures,fixture,settings,finish,standings,rounds,storageKey,parse,Session,dt,fps}
+  return {create,fixtures,fixture,settings,finish,standings,rounds,storageKey,parse,rulesFor,Session,dt,fps}
 })();
 if(typeof module!=='undefined')module.exports=Season;

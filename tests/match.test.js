@@ -13,7 +13,7 @@ function kickoff(options={}){
 // Give 1P the ball in midfield for drills that need possession from frame one.
 function midfield(options={}){
   const m=kickoff(options),nine=m.rosters[0][5];
-  Object.assign(nine,{x:nine.home,y:M+nine.lane,immune:0});
+  Object.assign(nine,{x:nine.home,y:M-110,immune:0});
   Object.assign(m.hero,{x:W/2-12,y:M});
   m.possess(m.hero);
   return m
@@ -28,7 +28,7 @@ test('No. 9 takes every home kickoff while 1P starts wide on the right for eithe
     for(const side of [0,1,0]){
       assert.equal(m.hero,p);assert.deepEqual([p.x,p.y],[x,y]);
       assert.equal(m.ball.owner.team,side);
-      assert.equal(m.ball.owner.profile.number,side?10:9);
+      assert.equal(m.ball.owner.profile.number,9);
       assert.equal(m.ball.owner.y,M);assert.equal(m.ball.last,m.ball.owner);
       assert.notEqual(m.ball.owner,p);
       p.x=900;p.y=100;m.kickoff(1-side)
@@ -50,28 +50,28 @@ test('after conceding, 1P can sprint down the right and call for the kickoff pas
 });
 test('legacy games retain their original central kickoff for both restarts',()=>{
   const m=kickoff({rules:6});
-  assert.equal(m.ball.owner,m.hero);assert.equal(m.hero.y,M);
-  m.kickoff(1);assert.equal(m.hero.y,M);
+  assert.equal(m.ball.owner,m.hero);assert.equal(m.hero.y,m.M);
+  m.kickoff(1);assert.equal(m.hero.y,m.M);
   m.kickoff(0);assert.equal(m.ball.owner,m.hero)
 });
-test('each team starts with a keeper, two defenders, two midfielders and two forwards',()=>{
+test('each team starts with a keeper, two defenders, a pivot, a playmaker and three attackers',()=>{
   const m=kickoff(),hero=m.hero;
-  assert.equal(new Set(m.players).size,14);
+  assert.equal(new Set(m.players).size,16);
   for(const [team,players] of m.rosters.entries()){
-    assert.equal(players.length,7);
-    assert.deepEqual(players.map(p=>p.role),['keeper','mid','back','back','mid','forward','forward']);
+    assert.equal(players.length,8);
+    assert.deepEqual(players.map(p=>p.role),['keeper','wing','back','back','mid','forward','wing','pivot']);
     for(const p of players){
       assert.equal(p.team,team);
       assert.ok(team?p.x>W/2:p.x<W/2);
       assert.ok(p.y>0&&p.y<H);
     }
   }
-  assert.equal(hero.role,'forward');assert.equal(hero.team,0);
+  assert.equal(hero.role,'wing');assert.equal(hero.team,0);
   m.kickoff(1);assert.equal(m.hero,hero);assert.equal(m.ball.owner.team,1);
   const automated=new Set(),cpu=m.cpu.bind(m);
   m.cpu=(p,dt)=>{automated.add(p);return cpu(p,dt)};
   simulate(m,1.4);
-  assert.equal(automated.size,13);assert.ok(!automated.has(hero))
+  assert.equal(automated.size,15);assert.ok(!automated.has(hero))
 });
 test('normal and sprint speeds suit the larger pitch while game time stays real-time',()=>{
   const m=midfield(),p=m.hero,t=m.time;
@@ -110,6 +110,8 @@ test('only goals under the bar and between the posts count',()=>{
 test('each club can charge and release its own power shot from midfield',()=>{
   for(const [i,club] of clubs.entries()){
     const m=midfield({teams:[i,(i+1)%clubs.length]});
+    // Isolate the keeper. A third midfield block can now stop the ball before it gets there.
+    for(const q of m.rosters[1])if(q.id)q.y=30;
     m.tick(dt,{...still,held:true,shoot:true});simulate(m,.65,{...still,held:true});
     assert.equal(m.ball.magic,club.effect);assert.equal(m.sides[0].power,0);
     assert.equal(m.ball.tier,'special');assert.equal(m.sides[0].shots,1);
@@ -130,10 +132,10 @@ test('a tap shoots normally and a charge without enough energy produces a drive'
 test('K passes to the selected teammate, Space requests the return and the hero stays fixed',()=>{
   const m=midfield();m.sides[0].power=15;const hero=m.hero;
   m.tick(dt,{x:0,y:-1,pass:true});const receiver=m.ball.target;
-  assert.ok(receiver.y<M);simulate(m,.6);assert.equal(m.ball.owner,receiver);
+  assert.ok(receiver.y<M);simulate(m,m.ball.flight+.1);assert.equal(m.ball.owner,receiver);
   assert.equal(m.hero,hero);assert.ok(m.sides[0].power>28);
   m.tick(dt,{...still,call:true});assert.equal(m.ball.target,hero);assert.equal(m.hero.z,0);
-  simulate(m,.55);assert.equal(m.ball.owner,hero);assert.equal(m.hero,hero);
+  simulate(m,m.ball.flight+.02);assert.equal(m.ball.owner,hero);assert.equal(m.hero,hero);
   assert.equal(m.sides[0].passes,2)
 });
 test('a call during an outgoing pass is buffered until the teammate receives it',()=>{
@@ -159,7 +161,7 @@ test('the goalkeeper also responds to a call, opponents do not',()=>{
   assert.equal(m.ball.target,hero);
   m.possess(m.rosters[1][4]);m.tick(dt,{...still,call:true});assert.equal(m.request,0);
   assert.equal(m.ball.owner,m.rosters[1][4]);assert.equal(m.hero,hero);
-  m.kickoff(1);assert.equal(m.hero,hero);assert.equal(m.ball.owner,m.rosters[1][6])
+  m.kickoff(1);assert.equal(m.hero,hero);assert.equal(m.ball.owner,m.rosters[1][5])
 });
 test('one sprint tap works from rest, survives releasing L, and follows a change of direction',()=>{
   const m=kickoff(),p=m.hero,x=p.x;
@@ -172,6 +174,7 @@ test('one sprint tap works from rest, survives releasing L, and follows a change
 });
 test('each player has a full independent sprint and cooldown, without retriggering',()=>{
   const m=kickoff(),p=m.hero;
+  m.cpu=()=>still;
   m.dash(p);simulate(m,.5);
   for(const q of m.players)if(q!==p){m.dash(q);assert.equal(q.dash,SPRINT)}
   simulate(m,SPRINT-.5);assert.equal(p.dash,0);assert.equal(p.sprintCD,COOLDOWN);
@@ -183,7 +186,7 @@ test('each player has a full independent sprint and cooldown, without retriggeri
 });
 test('the player can tackle a computer dribbler without switching',()=>{
   const m=midfield();const defender=m.hero,opponent=m.rosters[1][6];
-  opponent.x=defender.x+35;opponent.y=defender.y;m.possess(opponent);opponent.immune=0;
+  opponent.x=defender.x+29;opponent.y=defender.y;m.possess(opponent);opponent.immune=0;
   m.tick(dt,{...still,shoot:true});simulate(m,.17);assert.equal(m.ball.owner,defender);
   assert.equal(m.sides[0].tackles,1);
   m.shoot(defender,0);m.tick(dt,{...still,pass:true});assert.equal(m.hero,defender);

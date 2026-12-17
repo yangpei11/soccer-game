@@ -206,7 +206,7 @@ time.low { color:#ff6542 }
   .lineup button { height:3.1em;grid-template-columns:1.65em 2em 1fr auto;padding:0 .38em 0 .2em }
   .lineup small { font-size:.76em }
   .lineup em { font-size:.68em }
-  .lineup button:last-child { grid-column:1/-1;justify-self:center;width:calc(50% - .225em) }
+  .lineup button:last-child:nth-child(odd) { grid-column:1/-1;justify-self:center;width:calc(50% - .225em) }
   #shade #panel header .utility { scale:1.23 }
   #panel .arcade:before { inset:.28cqw;box-shadow:inset 0 -.35cqw var(--bottom),inset 0 0 0 .14cqw var(--rim) }
   #arena:has(#game:not([hidden])) { overflow:visible }

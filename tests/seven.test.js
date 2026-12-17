@@ -81,8 +81,12 @@ test('from either flank K leads a forward into the box and the runner receives i
     const old=q.x;
     m.tick(dt,{...still,pass:true});assert.equal(m.ball.target,q);assert.ok(m.ball.tx>old);
     assert.equal(m.cross,null);
-    for(let j=0;j<160&&!m.ball.owner;j++)m.tick(dt);
-    assert.equal(m.ball.owner,q);assert.ok(events.includes('cross'));assert.equal(m.hero,p)
+    for(let j=0;j<160&&!m.ball.owner&&!m.ball.shot;j++)m.tick(dt);
+    assert.ok(events.includes('cross'));assert.equal(m.hero,p);
+    if(m.ball.shot){
+      assert.equal(m.ball.tier,'volley');assert.equal(m.ball.last,q);assert.ok(events.includes('volley'));continue
+    }
+    assert.equal(m.ball.owner,q);
     for(let j=0;j<54&&!m.ball.shot;j++)m.tick(dt);
     assert.equal(m.ball.last,q);assert.equal(m.ball.tier,'drive');
     assert.ok(q.hold>=.12&&q.hold<=.18);assert.ok(events.includes('drive'));

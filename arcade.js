@@ -8,7 +8,7 @@
   const duration=[60,120,180],level=['轻松','标准','高手'];
   let mode='cup',opponents=[],round=0,session;
   let screen='home',cursor=0,guideFrom='home',match=null,special=0,coarse=matchMedia('(pointer: coarse)').matches;
-  let rosterFrom,rosterSide,rosterTeams,rosterPlayers;
+  let rosterFrom,rosterSide,rosterTeams,rosterPlayers,rosterRules;
   const down=new Set(),pressed=new Set();
   const bind={up:['KeyW','ArrowUp'],down:['KeyS','ArrowDown'],left:['KeyA','ArrowLeft'],right:['KeyD','ArrowRight'],
     shoot:['KeyJ'],pass:['KeyK'],dash:['KeyL'],feint:['KeyI'],call:['Space']};
@@ -166,7 +166,7 @@
     show('setup',cup?'疾风杯赛':'快速比赛',
       '<div class="teams">'+cards.join('<div class="versus">VS</div>')+'</div><div class="settings">'+rows.join('')+'</div>'+
       '<div class="actions">'+button('球员属性','roster')+button('开始比赛','first')+'</div><p class="tip">'+
-      (cup?'7 人制，击败三队夺冠':'7 人制对战电脑')+(coarse?'':'　↑ ↓ 选择　 ◀ ▶ 切换　 Enter 确认')+'</p>');
+      '8 对 8　·　2-2-3 阵型'+(cup?'　·　击败三队夺冠':'')+(coarse?'':'　↑ ↓ 选择　 ◀ ▶ 切换　 Enter 确认')+'</p>');
     all('.team canvas').forEach((c,i)=>Graphics.portrait(c,kits[i],i?-1:1));
     select(list().length-1,false)
   }
@@ -186,7 +186,8 @@
   function roster(){
     rosterFrom=screen;
     rosterTeams=rosterFrom==='pause'?match.clubs:(rosterFrom==='hub'?Season.settings(season).teams:options.teams).map(i=>clubs[i]);
-    const legacy=rosterFrom==='pause'&&match.rules<8;
+    rosterRules=rosterFrom==='pause'?match.rules:Season.rulesFor(rosterFrom==='hub'?season.pending:null);
+    const legacy=rosterRules<8;
     const tabs=Football.uniforms(rosterTeams).map((club,i)=>'<button data-side="'+i+'" style="--kit:'+club.kit+'">'+
       '<span><i></i>'+(i?'对手':'我方')+' · '+club.name+'</span>'+(legacy?'':tactics(club))+'</button>').join('');
     show('roster','球员属性','<div class="team-tabs">'+tabs+'</div>'+
@@ -197,7 +198,7 @@
   function changeSide(side){
     rosterSide=side;
     const club=Football.uniforms(rosterTeams)[side];
-    rosterPlayers=rosterFrom==='pause'?match.rosters[side].map(p=>p.profile):Football.rosterFor(rosterTeams[side],side);
+    rosterPlayers=rosterFrom==='pause'?match.rosters[side].map(p=>p.profile):Football.rosterFor(rosterTeams[side],side,rosterRules);
     all('.team-tabs button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===side)));
     const order=rosterPlayers.map((_,id)=>id).sort((a,b)=>rosterPlayers[b].number-rosterPlayers[a].number);
     $('.lineup').innerHTML=order.map(id=>{
@@ -271,7 +272,7 @@
       const [l,r]=arrows(i+2);
       return '<div class="setting">'+label+'<div class="pick">'+l+'<b>'+val+'</b>'+r+'</div></div>'
     }).join('');
-    show('newSeason','新建联赛','<div class="league-summary">20 支球队　·　主客场双循环　·　38 轮</div>'+
+    show('newSeason','新建联赛','<div class="league-summary">8 对 8　·　20 支球队　·　主客场双循环　·　38 轮</div>'+
       '<div class="club-grid">'+grid+'</div><div class="selection"></div><div class="settings">'+settings+'</div>'+
       '<div class="actions">'+button('导入存档','import')+button('开启联赛','create')+'</div>'+
       '<p class="tip">'+(!season&&saveState?saveState:'胜 3 分　平 1 分　负 0 分　·　自动保存联赛进度')+'</p>');

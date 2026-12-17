@@ -1,6 +1,6 @@
 'use strict';
 const Graphics=(()=>{
-  const {W,H,M,POST,BAR,BOX,DRIVE,SPECIAL,clamp}=Football;
+  const {W,POST,BAR,BOX,DRIVE,SPECIAL,clamp}=Football;
   const ink='#081533',white='#fffef5',gold='#ffde29',skin='#ffbf83',shade='#d56441',round=Math.round;
   const ice='#53fff7',violet='#712dff';
   const coast=new Image();coast.src='assets/coast.png';
@@ -41,7 +41,7 @@ const Graphics=(()=>{
     '       XXXXX     '];
   const hair=[['#1a2360','#405cb4'],['#6d2d22','#b65b30'],['#2f1942','#793e86'],['#b65315','#ffad32'],['#121e4b','#2647a3'],
     ['#42233b','#a24a75'],['#71320f','#ca861f'],['#183240','#267272'],['#351b55','#6c4eb9'],['#693c1b','#f3aa32'],['#111f51','#3b5ca7']];
-  function athlete(c,p,club,t=0,celebrate=false){
+  function athlete(c,p,club,t=0,celebrate=false,depth=0){
     const id=p.id===Football.STRIKER?10:p.id===Football.STRIKER-1?9:p.id,dir=p.dir||1;
     const main=id?club.kit:'#14ad82',dark=id?club.dark:'#07546a',trim=id?club.trim:'#84ffba';
     const running=p.speed>12,slide=p.slide>0,dive=p.dive>0&&!p.id,down=p.stun>0,air=p.z>0;
@@ -144,12 +144,13 @@ const Graphics=(()=>{
       [...(code[digit]||scores[+digit])].forEach((b,j)=>{if(+b)box(c,x+i*6+j%5,y+Math.floor(j/5),1,1,col)})
     })
   }
-  const pitchTop=128,pitchBottom=453,depth=(pitchBottom-pitchTop)/H;
-  const groundY=y=>pitchTop+y*depth;
-  const scale=y=>.898+.172*y/H;
-  const border=300,turfTop=pitchTop-12;
-  const field=make(W+border*2,pitchBottom+8-turfTop);
-  function initField(){
+  const border=300,pitches=new Map();
+  function pitchFor(H){
+    if(pitches.has(H))return pitches.get(H);
+    const M=H/2,pitchTop=H===Football.H?108:128,pitchBottom=453,turfTop=pitchTop-12;
+    const depth=(pitchBottom-pitchTop)/H;
+    const groundY=y=>pitchTop+y*depth,scale=y=>.898+.172*y/H;
+    const field=make(W+border*2,pitchBottom+8-turfTop);
     const c=field.getContext('2d');let seed=72;
     const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647};
     box(c,0,0,field.width,field.height,'#25974c');
@@ -175,8 +176,10 @@ const Graphics=(()=>{
       c.beginPath();c.arc(0,H,17,-Math.PI/2,0);c.stroke();
       c.restore()
     }
+    const pitch={H,M,pitchTop,turfTop,depth,scale,groundY,field};
+    pitches.set(H,pitch);
+    return pitch
   }
-  initField();
   class View{
     constructor(canvas){
       this.c=canvas.getContext('2d',{alpha:false});this.c.imageSmoothingEnabled=false;
@@ -226,8 +229,9 @@ const Graphics=(()=>{
     burst(p,n,col,speed){
       for(let i=0;i<n;i++)this.fx.push({x:p.x,y:p.y,z:p.z,vx:(Math.random()-.5)*speed*2,vz:Math.random()*speed,age:0,col:i%3?col:white})
     }
-    X(x,y){return round(this.center+(x-this.camera)*scale(y)*this.zoom)}
+    X(x,y){return round(this.center+(x-this.camera)*this.pitch.scale(y)*this.zoom)}
     stadium(){
+      const {H,pitchTop,turfTop,depth,scale,field}=this.pitch;
       const c=this.c;
       const pan=clamp((this.camera-W/2)*.22,-80,80);
       if(coast.naturalWidth)c.drawImage(coast,round(-80-pan),-35,this.width+160,159);
@@ -238,15 +242,16 @@ const Graphics=(()=>{
       }
       for(const x of [0,W]){
         for(const y of [0,H]){
-          const px=this.X(x,y),py=groundY(y),d=x?-1:1;
+          const px=this.X(x,y),py=this.pitch.groundY(y),d=x?-1:1;
           line(c,px,py,px,py-21,2,ink);line(c,px,py,px,py-21,1,white);
           for(let i=0;i<9;i++)box(c,px+d*i,py-21+i*.43,1,8-i,'#ff5721')
         }
       }
     }
     net(x,front){
+      const {M}=this.pitch;
       const c=this.c,side=x?1:-1;
-      const y0=round(groundY(M-POST)),y1=round(groundY(M+POST));
+      const y0=round(this.pitch.groundY(M-POST)),y1=round(this.pitch.groundY(M+POST));
       const x0=this.X(x,M-POST),x1=this.X(x,M+POST);
       const a=x0+side*32,b=x1+side*32;
       const rod=(x,y,u,v)=>{line(c,x,y,u,v,4,'#0c465f');line(c,x,y,u,v,3,'#bbdbed');line(c,x,y-1,u,v-1,1,white)};
@@ -279,7 +284,7 @@ const Graphics=(()=>{
       }
     }
     player(p,m){
-      const c=this.c,x=this.X(p.x+(p.carry?.offset||0),p.y),y=round(groundY(p.y));
+      const c=this.c,x=this.X(p.x+(p.carry?.offset||0),p.y),y=round(this.pitch.groundY(p.y));
       const club=m.kits[p.team],selected=m.hero===p;
       const win=m.phase==='goal'&&m.scorer===p.team;
       const up=win?Math.abs(Math.sin(this.t*9+p.id))*14:p.z;
@@ -296,11 +301,11 @@ const Graphics=(()=>{
       if(!this.reduce&&(p.feint&&p.feint.time>.12||selected&&m.streak.count>=2&&p.dash&&p.speed>55)){
         for(let j=2;j>=1;j--){
           c.save();c.globalAlpha=.17*(3-j);
-          c.translate(x-p.vx*.032*j*this.zoom,cy-p.vy*.032*j*depth);
-          athlete(c,p,club,this.t);c.restore()
+          c.translate(x-p.vx*.032*j*this.zoom,cy-p.vy*.032*j*this.pitch.depth);
+          athlete(c,p,club,this.t,false,this.pitch.depth);c.restore()
         }
       }
-      c.save();c.translate(x,cy);athlete(c,p,club,this.t,win);c.restore();
+      c.save();c.translate(x,cy);athlete(c,p,club,this.t,win,this.pitch.depth);c.restore();
       if(!selected&&m.ball.owner===p&&m.phase==='play'&&!p.stun&&!p.fooled&&!p.read){
         const digits=String(p.profile.number),w=digits.length*6-1;
         box(c,x-(w+6)/2,cy-49,w+6,9,ink);
@@ -352,7 +357,7 @@ const Graphics=(()=>{
       const c=this.c;
       const points=this.trail.map(pt=>{
         const r=clamp(pt.life/life,0,1);
-        return {x:this.X(pt.x,pt.y),y:groundY(pt.y)-pt.z-6,r,
+        return {x:this.X(pt.x,pt.y),y:this.pitch.groundY(pt.y)-pt.z-6,r,
           wave:Math.sin(r*11-this.t*24)*(1-r)*16}
       });
       // Draw each ribbon all the way across so seams never cut the white core.
@@ -366,7 +371,7 @@ const Graphics=(()=>{
       c.globalAlpha=1
     }
     ball(b,m,dt){
-      const c=this.c,x=this.X(b.x,b.y),y=round(groundY(b.y)),cy=round(y-b.z-6);
+      const c=this.c,x=this.X(b.x,b.y),y=round(this.pitch.groundY(b.y)),cy=round(y-b.z-6);
       if(!b.owner)oval(c,x,y,6,2,'#064438ad');
       const drive=b.tier==='drive',volley=b.tier==='volley',life=(b.magic||volley)?.235:drive?.19:.135;
       if(dt>0&&m.phase==='play'&&m.freeze<=0){
@@ -380,7 +385,7 @@ const Graphics=(()=>{
       else if(!b.owner&&!m.block){
         let last=null;
         for(const pt of this.trail){
-          const r=Math.min(1,pt.life/life),px=this.X(pt.x,pt.y),py=groundY(pt.y)-pt.z-6;
+          const r=Math.min(1,pt.life/life),px=this.X(pt.x,pt.y),py=this.pitch.groundY(pt.y)-pt.z-6;
           c.globalAlpha=r*(b.magic?1:.56);
           if(last&&b.magic){
             const spark=b.magic==='bolt'?Math.sin(pt.x*.5)*6:0;
@@ -422,7 +427,7 @@ const Graphics=(()=>{
       box(c,0,0,182,56,ink);box(c,3,3,176,50,'#99c6db');box(c,4,4,174,48,'#19465b');
       box(c,91,4,1,48,'#6991ac');box(c,4,15,15,26,'#486a83');box(c,163,15,15,26,'#486a83');
       for(const p of [...m.players,m.ball]){
-        const x=6+170*p.x/W,y=6+44*p.y/H,ball=p===m.ball;
+        const x=6+170*p.x/W,y=6+44*p.y/m.H,ball=p===m.ball;
         box(c,x-3,y-3,7,7,ink);
         box(c,x-2,y-2,5,5,ball?white:m.kits[p.team].trim);
         if(p===m.hero){box(c,x-3,y-6,7,2,gold);box(c,x-1,y-4,3,1,gold)}
@@ -432,7 +437,7 @@ const Graphics=(()=>{
     volleyImpact(ring){
       const c=this.c,f=clamp(ring.age/.43,0,1),spread=this.reduce?0:1-(1-f)**3;
       c.save();
-      c.translate(this.X(ring.x,ring.y),round(groundY(ring.y)-ring.z-6));
+      c.translate(this.X(ring.x,ring.y),round(this.pitch.groundY(ring.y)-ring.z-6));
       c.scale(ring.volley,1);
       c.globalAlpha=1-f*f;
       // Two tapered arcs follow the boot upwards, with a star of impact sparks.
@@ -460,13 +465,13 @@ const Graphics=(()=>{
         ring.age+=dt;
         if(ring.volley)continue;
         const f=clamp(ring.age/(ring.ground?.38:.22),0,1);
-        const x=this.X(ring.x,ring.y),y=groundY(ring.y)-ring.z-(ring.ground?0:16);
+        const x=this.X(ring.x,ring.y),y=this.pitch.groundY(ring.y)-ring.z-(ring.ground?0:16);
         const r=ring.ground?68*(1-(1-f)**3):9+24*f;
         c.globalAlpha=1-f*f;
         const steps=ring.ground?32:12;
         for(let i=0;i<steps;i++){
           const a=i*Math.PI*2/steps,b=a+(ring.ground?Math.PI*2/steps:0);
-          const rx=ring.ground?r*scale(ring.y)*this.zoom:r,ry=ring.ground?r*depth:r;
+          const rx=ring.ground?r*this.pitch.scale(ring.y)*this.zoom:r,ry=ring.ground?r*this.pitch.depth:r;
           const inner=ring.ground?1:.5+.3*f;
           line(c,x+Math.cos(a)*rx*inner,y+Math.sin(a)*ry*inner,x+Math.cos(b)*rx,y+Math.sin(b)*ry,3,i%2?white:ring.col)
         }
@@ -475,6 +480,7 @@ const Graphics=(()=>{
       this.rings=this.rings.filter(r=>r.age<(r.volley?.43:r.ground?.38:.22))
     }
     paint(m,dt,replay=false){
+      this.pitch=pitchFor(m.H);
       const c=this.c,b=m.ball;
       this.t+=dt;
       // Keep the fixed forward in view even when play moves to the opposite end.
@@ -501,7 +507,7 @@ const Graphics=(()=>{
       this.impacts(dt);
       for(const pt of this.fx){
         pt.x+=pt.vx*dt;pt.z+=pt.vz*dt;pt.vz-=190*dt;pt.age+=dt;
-        box(c,this.X(pt.x,pt.y),groundY(pt.y)-pt.z,3,2,pt.col)
+        box(c,this.X(pt.x,pt.y),this.pitch.groundY(pt.y)-pt.z,3,2,pt.col)
       }
       this.fx=this.fx.filter(pt=>pt.z>=0&&pt.age<1);
       c.restore();

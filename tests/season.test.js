@@ -107,7 +107,7 @@ test('clips include both teams, freeze the original poses and reset at each kick
     for(let i=0;i<160;i++)g.tick(still);
     const c=g.highlights.goals[side],f=c.frames[c.strike];
     assert.equal(c.club,clubs[side?12:5].name);assert.equal(c.player,m.rosters[side][5].profile.name);
-    assert.equal(c.strike,5);assert.equal(f.scorer,side);assert.equal(f.ball.last,f.players[side*7+5]);
+    assert.equal(c.strike,5);assert.equal(f.scorer,side);assert.equal(f.ball.last,f.players[side*m.rosters[0].length+5]);
     assert.notEqual(f.hero,m.hero);
     const original=f.hero.x;m.hero.x+=10;assert.equal(f.hero.x,original)
   }

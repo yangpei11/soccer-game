@@ -1,6 +1,6 @@
 'use strict';
 const Football=(()=>{
-  const W=1440,H=576,M=H/2,POST=64,BAR=48;
+  const W=1440,WIDTH=622,POST=64,BAR=48;
   const BOX={depth:194,halfWidth:166};
   const clubs=[
     {name:'海风飞鹰',power:'旋风抽射',effect:'curve',kit:'#1050e0',dark:'#081d8d',trim:'#5ac5ff',glow:'#32edff',band:'#ff3534'},
@@ -15,13 +15,20 @@ const Football=(()=>{
   const available=p=>p.id&&!p.stun&&!p.wait&&!p.slide;
   const unit=(x,y)=>{const d=Math.hypot(x,y)||1;return [x/d,y/d]};
   const empty=()=>({x:0,y:0});
-  // 2-2-2. The two wide midfielders flank the centre-backs when recovering.
-  const slots=[
+  // Keep the original indices and geometry for recorded seven-a-side matches.
+  const legacySlots=[
     [.019,0,'keeper'],
     [.345,-.30,'mid'],[.205,-.135,'back'],[.18,.135,'back'],[.345,.30,'mid'],
     [.43,-.18,'forward'],[.46,.13,'forward']
   ];
-  const STRIKER=slots.length-1;
+  const STRIKER=6;
+  // 2-2-3. Mirror the wide players with the direction of attack.
+  const slots=[
+    [.019,0,'keeper'],
+    [.399,-.235,'wing'],[.205,-.135,'back'],[.18,.135,'back'],[.352,.045,'mid'],
+    [.435,0,'forward'],[.46,.32,'wing'],[.276,0,'pivot']
+  ];
+  const attacker=p=>p.role==='forward'||p.role==='wing';
   // Slot order is shared by the formation, portraits and roster viewer.
   const positions=[
     [1,'门将','门将型'],
@@ -30,7 +37,8 @@ const Football=(()=>{
     [3,'中卫','防守型','拖后中卫','留在队友身后补位，擅长拦截和封堵射门。'],
     [8,'边前卫','均衡型','攻守兼备','下路推进，丢球后跟住前插的对手。'],
     [9,'前锋','进攻型','抢点前锋','边路起球时冲进禁区，接应传中完成射门。'],
-    [10,'前锋','进攻型','速度射手','擅长冲刺和射门，回防时很少主动逼抢。']
+    [10,'前锋','进攻型','速度射手','擅长冲刺和射门，回防时很少主动逼抢。'],
+    [6,'后腰','防守型','拦截后腰','封住中路，接应回传，抢下球后向空侧分球。']
   ];
   const keepers=[
     ['稳健门将','横移、扑救和传球都比较均衡。'],
@@ -45,22 +53,22 @@ const Football=(()=>{
       ['海野',74,null,80,null,null,88],['青柳',88,55,94,82,54,41],
       ['石原',62,32,54,45,94,88],['岩崎',72,36,63,48,58,96],
       ['松田',76,67,79,71,74,68],['朝仓',82,90,62,77,55,36],
-      ['风间',92,94,60,83,28,26]
+      ['风间',92,94,60,83,28,26],['水谷',76,55,86,69,85,83]
     ],[
       ['赤泽',79,null,68,null,null,85],['日野',82,64,90,79,52,44],
       ['大山',59,40,52,42,97,86],['森川',68,43,60,46,63,93],
       ['北原',80,74,70,68,78,59],['神谷',76,95,57,80,58,34],
-      ['火野',87,97,54,86,31,29]
+      ['火野',87,97,54,86,31,29],['真壁',78,64,76,67,92,79]
     ],[
       ['金井',64,null,73,null,null,97],['长谷',78,50,92,74,68,55],
       ['铁平',65,29,49,39,92,95],['藤森',73,30,58,41,65,98],
       ['中岛',72,60,74,68,84,77],['雷太',86,88,55,72,64,39],
-      ['早川',94,90,57,78,37,31]
+      ['早川',94,90,57,78,37,31],['冈田',71,52,78,64,87,91]
     ],[
       ['月岛',70,null,93,null,null,84],['星野',80,51,98,89,47,38],
       ['安藤',61,31,67,53,88,83],['神田',67,35,78,51,55,92],
       ['白石',74,64,86,79,66,62],['悠真',79,86,73,83,49,33],
-      ['夜川',89,91,69,90,24,24]
+      ['夜川',89,91,69,90,24,24],['结城',73,58,92,75,79,81]
     ]
   ];
   // The expansion clubs combine a formation template with a different training focus.
@@ -69,22 +77,22 @@ const Football=(()=>{
     [6,0,-4,3,-3,-2],[-3,6,-3,-4,5,-1],[-4,-5,6,4,-3,2],[1,-6,-4,-3,6,6]
   ];
   const expansion=[
-    ['北陆冰狼','冰川弧线',0,'39bff2','064d8c','ddffff','白川 冰室 北见 雪村 泷野 长岛 鹿岛'],
-    ['南港鲨鱼','深海爆射',1,'006478','082546','4cfbea','川崎 港口 山岸 海老 沟口 池田 渡边'],
-    ['松原青鹿','青岚闪射',2,'18994d','074235','a1ff75','新田 浅野 岸本 青山 泽村 田岛 松浦'],
-    ['樱丘飞燕','落樱吊射',3,'f65096','82105b','ffcbea','樱木 春野 野村 千叶 小泽 美里 飞鸟'],
-    ['西京黑豹','暗影爆射',1,'343653','101227','f6f2e7','木下 鹤田 黑泽 西田 宫本 岩本 拓海'],
-    ['东海白鲸','巨浪闪射',2,'e9f5ff','4170a0','94d6ff','小林 东山 久保 原田 大泽 清水 佐野'],
-    ['山城铁壁','山岳吊射',3,'85492f','401629','ffc48e','秋山 柴田 上野 峰岸 土屋 荒木 岛崎'],
-    ['晴空云雀','天际弧线',0,'4e6be9','292068','ffda67','天野 风见 长野 平井 青空 云井 晴彦'],
-    ['枫桥赤狐','红叶闪射',2,'a10835','570e30','ff8d52','枫原 宫泽 泽田 神崎 加藤 池上 藤原'],
-    ['银河极光','极光吊射',3,'426578','1a294a','65ffda','新井 大野 天川 水野 牧野 本田 光太'],
-    ['竹林疾风','竹影弧线',0,'9bdf19','237336','eeff6c','宫田 若林 竹内 菊池 田中 佐藤 一树'],
-    ['日出金乌','烈日爆射',1,'f8740b','973108','fff379','日向 旭川 小川 辰巳 石川 杉山 晓生'],
-    ['远野天马','天马吊射',3,'6331b9','280e68','cbbcff','远藤 藤田 柳川 三木 小岛 村上 翔太'],
-    ['潮汐蓝鲸','潮汐弧线',0,'14c2a4','00445b','99fff2','井上 青岛 波田 河合 中川 山本 潮生'],
-    ['沙原火箭','流沙爆射',1,'d29649','85421a','fff5ae','砂田 井口 黄山 西野 安田 武田 速水'],
-    ['天峰隼队','破空闪射',2,'cb36cd','61157b','fda5ff','高桥 仁科 峰田 田边 和田 奥村 隼人']
+    ['北陆冰狼','冰川弧线',0,'39bff2','064d8c','ddffff','白川 冰室 北见 雪村 泷野 长岛 鹿岛 高野'],
+    ['南港鲨鱼','深海爆射',1,'006478','082546','4cfbea','川崎 港口 山岸 海老 沟口 池田 渡边 今井'],
+    ['松原青鹿','青岚闪射',2,'18994d','074235','a1ff75','新田 浅野 岸本 青山 泽村 田岛 松浦 大森'],
+    ['樱丘飞燕','落樱吊射',3,'f65096','82105b','ffcbea','樱木 春野 野村 千叶 小泽 美里 飞鸟 花田'],
+    ['西京黑豹','暗影爆射',1,'343653','101227','f6f2e7','木下 鹤田 黑泽 西田 宫本 岩本 拓海 浅井'],
+    ['东海白鲸','巨浪闪射',2,'e9f5ff','4170a0','94d6ff','小林 东山 久保 原田 大泽 清水 佐野 北川'],
+    ['山城铁壁','山岳吊射',3,'85492f','401629','ffc48e','秋山 柴田 上野 峰岸 土屋 荒木 岛崎 小田'],
+    ['晴空云雀','天际弧线',0,'4e6be9','292068','ffda67','天野 风见 长野 平井 青空 云井 晴彦 长谷川'],
+    ['枫桥赤狐','红叶闪射',2,'a10835','570e30','ff8d52','枫原 宫泽 泽田 神崎 加藤 池上 藤原 三浦'],
+    ['银河极光','极光吊射',3,'426578','1a294a','65ffda','新井 大野 天川 水野 牧野 本田 光太 新谷'],
+    ['竹林疾风','竹影弧线',0,'9bdf19','237336','eeff6c','宫田 若林 竹内 菊池 田中 佐藤 一树 木村'],
+    ['日出金乌','烈日爆射',1,'f8740b','973108','fff379','日向 旭川 小川 辰巳 石川 杉山 晓生 坂井'],
+    ['远野天马','天马吊射',3,'6331b9','280e68','cbbcff','远藤 藤田 柳川 三木 小岛 村上 翔太 丰田'],
+    ['潮汐蓝鲸','潮汐弧线',0,'14c2a4','00445b','99fff2','井上 青岛 波田 河合 中川 山本 潮生 大竹'],
+    ['沙原火箭','流沙爆射',1,'d29649','85421a','fff5ae','砂田 井口 黄山 西野 安田 武田 速水 远山'],
+    ['天峰隼队','破空闪射',2,'cb36cd','61157b','fda5ff','高桥 仁科 峰田 田边 和田 奥村 隼人 鹰野']
   ];
   expansion.forEach(([name,power,model,kit,dark,trim,lineup],i)=>{
     const base=clubs[model],focus=focuses[Math.floor(i/4)];
@@ -112,12 +120,19 @@ const Football=(()=>{
     const [attack,defense]=systems[i];
     club.tactics={attack,defense,attackName:attacks[attack],defenseName:defenses[defense]}
   });
-  function rosterFor(club,side){
+  function rosterFor(club,side,rules=RULES){
     const index=clubs.indexOf(club);
-    return squads[index].map(([name,pace,shot,pass,dribble,press,defense],id)=>{
+    const formation=rules>=10?slots:legacySlots;
+    return squads[index].slice(0,formation.length).map(([name,pace,shot,pass,dribble,press,defense],id)=>{
       const [number,position,type,style,tip]=positions[id];
       const profile={name,number,position,type,style,tip,pace,shot,pass,dribble,press,defense};
       if(!id)[profile.style,profile.tip]=keepers[index];
+      if(rules>=10){
+        if(number===7)Object.assign(profile,{position:'左边锋',tip:'左路拉开宽度，擅长传中，也会从远端内切抢点。'});
+        if(number===8)Object.assign(profile,{position:'前腰',style:'前场串联',tip:'在中路接应两翼，插上接倒三角，丢球就地反抢。'});
+        if(number===9)profile.position='中锋';
+        if(number===10)profile.position='右边锋'
+      }
       // The same player-controlled build follows 1P across all clubs.
       if(side===0&&id===STRIKER)Object.assign(profile,{
         pace:96,shot:98,pass:60,dribble:84,press:0,defense:22,
@@ -134,20 +149,22 @@ const Football=(()=>{
     const light=us[0]*.3+us[1]*.6+us[2]*.1>155;
     return [pair[0],{...pair[1],kit:light?'#20214b':'#e5f1ff',dark:light?'#060a20':'#546997',trim:light?'#ee72ff':'#ffffff'}]
   }
-  // Stable tendencies for the four positions, from the top touchline down.
+  // Defensive tendencies by roster slot.
   // The actual assignments change with the ball, the runners and available cover.
   const backStyles=[
     null,
     {style:'wide',    step:211,press: 9,mark: 0,tackle: .06,hold:.40},
     {style:'stopper', step:242,press:22,mark: 4,tackle: .10,hold:.24},
     {style:'sweeper', step:144,press:-9,mark: 0,tackle:-.16,hold:.10},
-    {style:'marker',  step:176,press: 0,mark:26,tackle:-.06,hold:.64}
+    {style:'marker',  step:176,press: 0,mark:26,tackle:-.06,hold:.64},
+    null,null,
+    {style:'pivot',   step:185,press:10,mark:18,tackle:-.04,hold:.14}
   ];
   // Scale player movement independently of the clock, shot velocity and input timing.
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58,CALL_TIME=1.5;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=9,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15,VOLLEY_FULL=135;
+  const RULES=10,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15,VOLLEY_FULL=135;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -172,35 +189,39 @@ const Football=(()=>{
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
   const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,dribbles:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
     pressure:0,rangeFactor:0,corner:0,lofted:false,volleyAim:null,volleyBonus:0,pattern:null});
-  function player(team,id){
-    const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
-    return {team,id,role,back:backStyles[id],home:x,lane:y,x:team?W-x:x,y:M+y,z:0,vx:0,vy:0,vz:0,dir:direction(team),run:0,
+  function player(team,id,{rules,H,M}){
+    const [depth,offset,role]=(rules>=10?slots:legacySlots)[id];
+    const x=W*depth,y=H*offset*(rules>=10&&role!=='back'?direction(team):1);
+    const back=role==='wing'?backStyles[1]:backStyles[id];
+    return {team,id,role,back,home:x,lane:y,x:team?W-x:x,y:M+y,z:0,vx:0,vy:0,vz:0,dir:direction(team),run:0,
       speed:0,charge:0,hold:0,crossPrep:0,finishCut:null,dash:0,sprintCD:0,feint:null,impact:null,carry:null,
       feints:FEINT_MAX,feintCD:0,pendingKick:false,volley:null,...Object.fromEntries(timers.map(s=>[s,0]))}
   }
   class Match{
     constructor({teams=[0,1],difficulty=1,duration=120,notify=()=>{},random=Math.random,rules=RULES}={}){
       this.rules=rules;
+      this.H=rules>=10?WIDTH:576;this.M=this.H/2;
       this.clubs=teams.map(i=>clubs[i]);this.difficulty=difficulty;this.notify=notify;this.random=random;
       this.kits=uniforms(this.clubs);
       this.duration=duration;this.time=duration;this.elapsed=0;
       this.sides=[0,1].map(i=>({human:i===0,goals:0,power:i?[15,48,80][difficulty]:100,shots:0,saves:0,passes:0,tackles:0,possession:0}));
-      this.rosters=this.clubs.map((club,team)=>rosterFor(club,team).map((profile,id)=>({...player(team,id),profile})));
+      this.rosters=this.clubs.map((club,team)=>rosterFor(club,team,rules).map((profile,id)=>({...player(team,id,this),profile})));
       this.players=this.rosters.flat();
       this.hero=this.rosters[0][STRIKER];
       this.kickoff(0);
     }
     kickoff(side){
+      const {H,M}=this;
       this.phase='ready';this.delay=1.3;this.freeze=0;this.kicking=side;
       this.defense=[null,null];this.cross=null;
       this.attack=null;this.wall=null;this.transition=null;this.lastPass=null;
-      for(const q of this.players)Object.assign(q,player(q.team,q.id),{feints:q.feints,feintCD:q.feintCD});
+      for(const q of this.players)Object.assign(q,player(q.team,q.id,this),{feints:q.feints,feintCD:q.feintCD});
       this.request=0;
       this.resetStreak();
       // Facing the right goal, our right wing is the lower flank. No. 9 takes
       // the central position for both restarts. Older replays used No. 10.
-      const centers=[this.rosters[0][this.rules>=7?STRIKER-1:STRIKER],this.rosters[1][STRIKER]];
-      if(this.rules>=7){
+      const centers=[this.rosters[0][this.rules>=7?5:STRIKER],this.rosters[1][this.rules>=10?5:STRIKER]];
+      if(this.rules>=7&&this.rules<10){
         const wing=this.rosters[0][STRIKER];
         wing.lane=H*.32;wing.y=M+wing.lane
       }
@@ -283,6 +304,7 @@ const Football=(()=>{
       this.attach(p);
     }
     attach(p){
+      const {H}=this;
       const b=this.ball,step=Math.sin(p.run)*Math.min(p.speed/34,3);
       const cut=p.feint?.lean||0;
       // Lead the dribble into a diagonal or vertical run. The feint has its own touch.
@@ -300,6 +322,7 @@ const Football=(()=>{
       p.kick=.25;p.wait=.28;p.dir=Math.sign(dx)||p.dir;p.charge=0;p.feint=null;p.pendingKick=false;
     }
     planCross(){
+      const {M}=this;
       const carrier=this.ball.owner;
       if(!carrier?.id)return null;
       const s=carrier.team,side=Math.sign(carrier.y-M),gap=goalDistance(1-s,carrier.x);
@@ -307,7 +330,7 @@ const Football=(()=>{
       if(gap>470||Math.abs(carrier.y-M)<127)return null;
       const runs=new Map(),old=this.cross;
       const spots=[[94,41],[79,-52],[148,-8]].map(([d,lane])=>({x:s?d:W-d,y:M+side*lane}));
-      const forwards=this.rosters[s].filter(q=>q.role==='forward'&&q!==carrier&&available(q));
+      const forwards=this.rosters[s].filter(q=>attacker(q)&&q!==carrier&&available(q));
       let receiver=null,best=-Infinity;
       // Give the two forwards separate lanes. A manual 1P always chooses their own run.
       for(const q of forwards){
@@ -328,6 +351,7 @@ const Football=(()=>{
       return {carrier,side,runs,receiver}
     }
     pass(p,input=empty(),requested=null,play=null){
+      const {H,M}=this;
       const dir=direction(p.team),b=this.ball;
       const cross=this.cross?.carrier===p?this.cross:null;
       if(!requested&&cross?.receiver&&input.x*dir>=0&&input.y*cross.side<=0)requested=cross.receiver;
@@ -374,7 +398,7 @@ const Football=(()=>{
         this.lastPass={from:p,to:choice,type:b.pattern};
         this.attack=null;
         // After laying it off, break past the marker for a possible return.
-        this.wall=!crossing&&p.id&&p.role!=='back'&&
+        this.wall=!crossing&&p.id&&p.role!=='back'&&p.role!=='pivot'&&
           d<242&&play?.type!=='return'&&goalDistance(1-p.team,p.x)>140?
           {runner:p,receiver:choice,until:this.elapsed+flight+1.15}:null
       }
@@ -404,6 +428,7 @@ const Football=(()=>{
       return b.lofted&&b.target===this.hero&&!b.owner&&available(this.hero)
     }
     volleyBonus(team,x,y){
+      const {M}=this;
       if(this.rules<9)return 1;
       // Measure from contact to the centre of the goal. A wide position by the
       // end line is not necessarily close, and aiming at a corner costs nothing.
@@ -412,6 +437,7 @@ const Football=(()=>{
       return 1-ease(Math.max(fade(range,BOX.depth),fade(wide,BOX.halfWidth)))
     }
     tryVolley(p){
+      const {M}=this;
       const b=this.ball;
       if(!b.lofted||b.target!==p||b.z<4||b.vz>0||p.slide||p.stun||p.z)return false;
       let aim=b.volleyAim;
@@ -420,7 +446,7 @@ const Football=(()=>{
       }else{
         // Only attack clear crosses near goal. Leave room for a called return.
         const gap=goalDistance(1-p.team,p.x);
-        if(!b.crossing||p.role!=='forward'||gap>VOLLEY_FULL||Math.abs(p.y-M)>90||
+        if(!b.crossing||!attacker(p)||gap>VOLLEY_FULL||Math.abs(p.y-M)>90||
           !p.team&&this.request>0||this.shotPressure(p)>=MARKED)return false;
         const keeper=this.rosters[1-p.team][0];
         aim=keeper.y+keeper.vy*.1>M?-1:1
@@ -431,6 +457,7 @@ const Football=(()=>{
       return true
     }
     shoot(p,aim=0,magic=false,volley=false){
+      const {M}=this;
       const b=this.ball,team=p.team,dir=direction(team),gx=team?0:W;
       const keeper=this.rosters[1-team][0];
       const y=aim?Math.sign(aim):keeper.y>M?-1:1;
@@ -518,6 +545,7 @@ const Football=(()=>{
       this.request=CALL_TIME;this.notify('call',p)
     }
     feint(p,k=empty()){
+      const {H}=this;
       if(this.ball.owner!==p||!p.id||p.stun||p.feint||!p.feints||p.slide||p.charge)return false;
       const dir=direction(p.team),back=k.x*dir<-.5&&Math.abs(k.y)<.5;
       const space=side=>{
@@ -603,6 +631,7 @@ const Football=(()=>{
       return this.time>this.duration*.25?0:Math.sign(this.sides[1-s].goals-this.sides[s].goals)
     }
     planAttack(){
+      const {H,M}=this;
       const b=this.ball,p=b.owner||b.target,old=this.attack;
       if(!p?.id)return null;
       const s=p.team,risk=this.urgency(s);
@@ -610,7 +639,7 @@ const Football=(()=>{
       if(old?.carrier===p&&old.next>this.elapsed&&old.risk===risk&&old.counter===counter)return old;
       const style=this.clubs[s].tactics.attack;
       const x=b.owner?p.x:b.tx,y=b.owner?p.y:b.ty;
-      const depth=goalDistance(s,x),side=Math.sign(y-M)||Math.sign(p.lane);
+      const depth=goalDistance(s,x),side=Math.sign(y-M)||Math.sign(p.lane)||direction(s);
       const runs=new Map(),fast=counter&&risk>=0||style==='direct'||risk>0;
       const add=(q,type,d,lane,sprint=false)=>{
         const u=clamp(d,80,W-62);
@@ -625,10 +654,36 @@ const Football=(()=>{
         const lane=Math.sign(q.lane);
         if(q===wall){
           add(q,'wall',Math.max(depth+96,goalDistance(s,q.x)+95),lane*69,true);
+        }else if(q.role==='pivot'){
+          // Stay available diagonally behind either wing. Only join a settled
+          // attack at the edge of the box when both centre-backs are in place.
+          const late=depth>W-380&&Math.abs(y-M)>110&&!counter&&risk>=0&&
+            (risk>0||style==='link'||style==='direct')&&
+            this.rosters[s].filter(t=>t.role==='back'&&available(t)&&goalDistance(s,t.x)<depth-300).length===2;
+          const outlet=clamp(depth-147+risk*52,Math.min(depth+126,W*.25),W*.69+risk*52);
+          add(q,late?'trail':'outlet',late?W-238:outlet,
+            late?-side*24:clamp((y-M)*.44,-97,97)-(Math.abs(y-M)<70?side*58:0),late)
+        }else if(q.role==='wing'){
+          const overlap=lane===side&&depth>W*.36&&depth<W-195&&Math.abs(y-M)<170&&
+            (style==='wide'||style==='dribble'||fast);
+          const inside=depth>W-444&&lane!==side;
+          const lead=overlap?145:inside||fast?176:style==='link'?75:115;
+          add(q,overlap?'overlap':inside?'channel':'wide',Math.max(W*.39,depth+lead),
+            lane*(inside?85:style==='link'?157:205),overlap||inside||fast)
+        }else if(q.role==='mid'&&this.rules>=10){
+          const cut=depth>W-295;
+          // Run inside a wing carrying the ball, or take over the open lane
+          // when that winger cuts in.
+          const outside=Math.abs(y-M)<110&&p.role==='wing'&&depth>W*.36&&!cut&&
+            (style==='wide'||fast);
+          const offset=cut?side*57:outside?side*198:Math.abs(y-M)>110?side*65:-side*83;
+          add(q,cut?'cutback':outside?'overlap':'support',cut?W-175:
+            outside?depth+126:depth+(attacker(p)?-58:86),offset,outside||fast&&!cut)
         }else if(q.role==='forward'){
           const show=!fast&&style!=='wide'&&(q===near||p===this.hero&&style==='link'&&depth<W-350);
           const lead=show?82:fast?214:165;
           let offset=show?(y-M)*.6+lane*47:lane*(style==='wide'?52:95);
+          if(this.rules>=10)offset=show?(y-M)*.36:-side*24;
           if(this.hero&&s===0&&Math.abs(this.hero.y-M-offset)<66)offset=this.hero.y>M?-81:81;
           add(q,show?'check':'channel',Math.max(W*.41,depth+lead),offset,!show&&fast&&q!==near)
         }else if(q.role==='mid'){
@@ -666,6 +721,7 @@ const Football=(()=>{
       return danger
     }
     choosePass(p,close){
+      const {M}=this;
       const plan=this.attack;
       if(!plan||plan.carrier!==p)return null;
       const {style,counter,risk,runs}=plan,s=p.team,dir=direction(s);
@@ -695,12 +751,17 @@ const Football=(()=>{
         if(!counter&&style!=='direct'&&style!=='switch')score-=Math.max(0,d-195)*.13;
         if(type==='switch'){
           // Don't reverse a switch straight back to a crowded flank.
-          if(this.lastPass?.type==='switch'&&progress<96)continue;
+          if(this.lastPass?.type==='switch'&&(progress<96||this.rules>=10&&forward<96))continue;
           if(room<60||!pressed&&progress<34)score-=62;
           else score+=style==='switch'?44:pressed?12:-12
         }
         if(type!=='return'&&this.lastPass?.from===q&&this.lastPass.to===p&&p.hold<1.35)score-=55;
-        if(style==='wide'&&q.role==='mid'&&Math.abs(q.y-M)>127&&Math.abs(p.y-M)<120)score+=61;
+        if(style==='wide'&&(q.role==='mid'||q.role==='wing')&&Math.abs(q.y-M)>127&&Math.abs(p.y-M)<120)score+=61;
+        if(q.role==='pivot'&&pressed&&room>60&&danger<.32)score+=31;
+        if(p.role==='pivot'&&danger<.35&&room>57){
+          if(q.role==='wing'&&progress>0)score+=23;
+          if(this.lastPass?.to===p&&(this.lastPass.from.y-M)*(target.y-M)<0)score+=31
+        }
         if(style==='link'&&d<220)score+=21;
         if(q===this.hero)score+=q.dash||q.vx>50?24:q.speed<10?-20:3;
         if(progress<0&&!cutback)score+=pressed?19:-23;
@@ -710,11 +771,12 @@ const Football=(()=>{
       if(!best)return null;
       const wideRun=style==='wide'&&Math.abs(p.y-M)>112&&gap<575&&gap>145;
       const carry=clamp((close-35)*.58,0,56)+(style==='dribble'?21:wideRun?32:0);
-      const threshold=43+carry+(p.profile.dribble-p.profile.pass)*.4+this.random()*21-
+      const threshold=43+(p.role==='pivot'?carry*.35:carry)+(p.profile.dribble-p.profile.pass)*.4+this.random()*21-
         Math.min(28,p.hold*14)+(risk<0?-12:0);
       return best.score>threshold?best:null
     }
     shootingRange(p,plan,power){
+      const {M}=this;
       // Judge the angle and pressure before committing to a long shot. A
       // side-on finish from the byline is often better played back inside.
       const angle=Math.max(0,Math.abs(p.y-M)-60);
@@ -722,11 +784,12 @@ const Football=(()=>{
       return Math.max(128,range-angle*.58-this.shotPressure(p)*113)
     }
     carryRoute(p,guard,close){
+      const {H,M}=this;
       const plan=this.attack,dir=direction(p.team);
       // Commit to a route long enough to actually get around a marker.
       if(plan.route&&plan.route.until>this.elapsed)return plan.route;
       const gap=goalDistance(1-p.team,p.x),side=Math.sign(p.y-M)||Math.sign(p.lane);
-      const wide=(plan.style==='wide'&&p.role==='mid'||Math.abs(p.y-M)>137&&p.role==='mid'&&gap<600)&&gap>138;
+      const wide=(p.role==='mid'||p.role==='wing')&&(plan.style==='wide'||Math.abs(p.y-M)>137&&gap<600)&&gap>138;
       const target=wide?side*185:gap<260?0:p.lane*.45;
       let best=-Infinity;
       for(const offset of [0,-56,56,-102,102]){
@@ -741,6 +804,11 @@ const Football=(()=>{
     // Unassigned backs protect their own lanes. Away from goal they can hold
     // their current depth briefly and move sideways first after losing the ball.
     backZone(p,depth,y,transition){
+      const {M}=this;
+      if(p.role==='pivot'){
+        const d=clamp(depth-140,123,W*.44);
+        return {type:'shield',x:p.team?W-d:d,y:M+clamp((y-M)*.45,-83,83)}
+      }
       const side=Math.sign(p.lane),flank=side*(y-M),style=p.back.style;
       const wide=style==='wide'||style==='marker';
       const width=wide?clamp(119+flank*.37,62,203):clamp(43+flank*.22,20,78);
@@ -753,16 +821,18 @@ const Football=(()=>{
       return {type:'zone',x:p.team?W-d:d,y:M+side*width}
     }
     planDefense(s){
+      const {H,M}=this;
       const b=this.ball,opponent=b.owner||b.target;
       if(!opponent?.id||opponent.team===s)return null;
       const dir=direction(s),skill=s?this.difficulty:1;
       const x=b.owner?opponent.x:b.tx,y=b.owner?opponent.y:b.ty;
       const depth=goalDistance(s,x),closing=b.owner?Math.max(0,-dir*opponent.vx):0;
       const previous=this.defense[s];
-      const transition=previous?.transition||{time:this.elapsed,at:this.rosters[s].slice(0,5).map(p=>goalDistance(s,p.x))};
+      const transition=previous?.transition||{time:this.elapsed,at:this.rosters[s].map(p=>goalDistance(s,p.x))};
       const free=this.rosters[s].filter(p=>p!==this.hero&&available(p)&&p.profile.press>0&&!p.fooled);
       const recovery=b.owner?0:Math.max(0,b.flight-b.age)*125;
-      const backs=free.filter(p=>p.role==='back'||p.role==='mid'&&goalDistance(s,p.x)<Math.min(W/2,depth+22+recovery));
+      const backs=free.filter(p=>p.role==='back'||p.back&&
+        goalDistance(s,p.x)<Math.min(p.role==='wing'?W*.32:W/2,depth+22+recovery));
       if(!backs.length)return null;
       const predicted={x:x-dir*closing*.35,y:y+(b.owner?opponent.vy*.32:0)};
       const urgent=depth<BOX.depth+74+skill*26+closing*.33;
@@ -773,12 +843,12 @@ const Football=(()=>{
         const beaten=behind>10&&closing>20?Math.min(200,behind*2+45):0;
         const continuity=!beaten&&previous?.front===p&&previous.opponent===opponent?32:0;
         const flank=Math.abs(p.lane)>H*.25;
-        const fit=flank===wide?26:0;
+        const fit=p.role==='pivot'?(wide?-37:52):flank===wide?26:0;
         return dist(p,predicted)+beaten+(p.tackleCD?27:0)-continuity-fit-p.back.press-(p.profile.press-65)*.55
       };
       const front=backs.sort((a,b)=>cost(a)-cost(b))[0];
       const chaseCost=p=>dist(p,predicted)-p.profile.press*.8-(previous?.chaser===p&&previous.opponent===opponent?24:0);
-      const chaser=free.filter(p=>!backs.includes(p)).sort((a,b)=>chaseCost(a)-chaseCost(b))[0];
+      const chaser=free.filter(p=>!backs.includes(p)&&p.role!=='pivot').sort((a,b)=>chaseCost(a)-chaseCost(b))[0];
       const guarded=chaser&&dist(chaser,predicted)<138&&(chaser.x-x)*dir<12;
       const committed=previous?.press===front&&previous.opponent===opponent;
       const scheme=this.rules>=8?this.clubs[s].tactics.defense:null;
@@ -790,16 +860,21 @@ const Football=(()=>{
       // Only leave the line early for an exposed dribbler or a ball in reach.
       const counter=b.owner&&closing>(previous?.counter&&previous.opponent===opponent?18:38)&&(!chaser||(chaser.x-x)*dir>12);
       const trigger=(counter?575+skill*22:380+skill*20)+(chase?122:0)+risk*55;
-      const engage=urgent||gap<68||gap<reach&&(committed&&depth<640||!guarded&&depth<trigger);
+      const stepIn=front.role==='pivot'&&!wide&&!guarded&&depth<W*.51&&gap<reach;
+      const protectCentre=front.role==='pivot'&&wide&&!chase&&gap>103&&chaser;
+      const engage=urgent||stepIn||gap<68||!protectCentre&&gap<reach&&(committed&&depth<640||!guarded&&depth<trigger);
       const press=engage||!chaser?front:chaser;
       let support=urgent&&chaser&&dist(chaser,predicted)<115?chaser:null;
       const jobs=new Map();
       // When midfield is already closing, a back blocks the route through them.
       if(press!==front){
-        const step=counter?depth*.50+100:depth*.39+27;
-        const d=clamp(Math.max(step,transition.at[front.id]),76,Math.min(W*.34,depth-100));
-        const lane=predicted.y*.70+M*.30+front.lane*.22;
-        jobs.set(front,{type:'screen',x:s?W-d:d,y:clamp(lane,30,H-30)})
+        if(front.role==='pivot')jobs.set(front,this.backZone(front,depth,predicted.y));
+        else{
+          const step=counter?depth*.50+100:depth*.39+27;
+          const d=clamp(Math.max(step,transition.at[front.id]),76,Math.min(W*.34,depth-100));
+          const lane=predicted.y*.70+M*.30+front.lane*.22;
+          jobs.set(front,{type:'screen',x:s?W-d:d,y:clamp(lane,30,H-30)})
+        }
       }
       const coverDepth=clamp(depth*.42-22-closing*.17+risk*30,42,W*.36);
       const coverPoint={
@@ -812,7 +887,7 @@ const Football=(()=>{
         const farPost=clamp((M-predicted.y)*.71,-45,45);
         coverPoint.y=M+farPost+(predicted.y-M-farPost)*clamp(coverDepth/Math.max(1,depth),0,.56)
       }
-      const coverCost=p=>dist(p,coverPoint)-(p.back.style==='sweeper'?48:0)-(previous?.cover===p?32:0);
+      const coverCost=p=>dist(p,coverPoint)-(p.back.style==='sweeper'?48:0)-(previous?.cover===p?32:0)+(p.role==='pivot'?95:0);
       const cover=backs.slice(1).sort((a,b)=>coverCost(a)-coverCost(b))[0];
       if(cover)jobs.set(cover,coverPoint);
 
@@ -821,8 +896,8 @@ const Football=(()=>{
       if(scheme&&b.owner&&!urgent&&depth<W*.79){
         const trap=wide&&scheme==='trap';
         const lost=this.transition?.team===1-s&&this.transition.until-this.elapsed>1.25;
-        const helper=free.filter(q=>q!==press&&!jobs.has(q)&&q.role!=='back'&&
-          (q.role==='forward'||trap||lost)).sort((a,b)=>dist(a,predicted)-dist(b,predicted))[0];
+        const helper=free.filter(q=>q!==press&&!jobs.has(q)&&q.role!=='back'&&q.role!=='pivot'&&
+          (attacker(q)||trap||lost)).sort((a,b)=>dist(a,predicted)-dist(b,predicted))[0];
         if(helper&&dist(helper,predicted)<(trap?201:chase?186:138)){
           if(trap||chase&&lost)support=helper;
           else{
@@ -854,6 +929,7 @@ const Football=(()=>{
         };
         let best=null,score=scheme==='mark'?333:255;
         for(const p of markers){
+          if(p.role==='pivot'&&Math.abs(point.y-M)>132||p.role==='wing'&&!backs.includes(p))continue;
           const distance=dist(p,point)-(previous?.jobs.get(p)?.runner===runner?36:0)-(p.back?.mark||0);
           if(distance<score){best=p;score=distance}
         }
@@ -883,6 +959,7 @@ const Football=(()=>{
       return null
     }
     closeDown(p,carrier,skill,urgent,go){
+      const {H,M}=this;
       const dx=carrier.x-p.x,dy=carrier.y-p.y,range=Math.hypot(dx,dy)||1;
       const away=(dx*carrier.vx+dy*carrier.vy)/range;
       const lead=clamp((range-14)/Math.max(90,155-away),0,urgent ? .28+skill*.075 : .16);
@@ -892,7 +969,10 @@ const Football=(()=>{
       let y=carrier.y+carrier.vy*lead-(flank?Math.sign(carrier.y-M)*clamp((range-36)*.22,0,27):0);
       const plan=this.defense[p.team];
       if(plan?.scheme&&range>38){
-        if(p===plan.support){
+        if(p.role==='pivot'&&!urgent&&!plan.chase&&range>77){
+          // Delay the dribble while the midfield recovers on the far side.
+          return go(x-direction(p.team)*33,y+(M-y)*.27)
+        }else if(p===plan.support){
           // Close from the other shoulder, leaving the first defender the tackle.
           const side=Math.sign(carrier.y-plan.press.y)||Math.sign(p.y-carrier.y)||1;
           y+=side*clamp((range-38)*.48,0,37);
@@ -928,6 +1008,7 @@ const Football=(()=>{
     }
     // Compare the two shooting lanes from the ball, including the keeper's momentum.
     finishingLane(){
+      const {M}=this;
       const b=this.ball,rivals=this.rosters[1],keeper=rivals[0];
       const dx=W-b.x;
       const lane=side=>{
@@ -972,6 +1053,7 @@ const Football=(()=>{
       return empty()
     }
     cpu(p,dt){
+      const {H,M}=this;
       const b=this.ball,s=p.team,dir=direction(s),held=b.owner;
       const skill=this.sides[s].human?1:this.difficulty;
       if(p.feint)return empty();
@@ -1012,7 +1094,8 @@ const Football=(()=>{
         const plan=this.attack?.carrier===p?this.attack:null;
         if(this.cross?.receiver&&p.hold>.32){
           const target=this.cross.receiver;
-          if(plan&&gap<208&&dist(target,this.nearest(1-s,target))<57){
+          const behind=target.role==='wing'&&(p.x-target.x)*dir>35;
+          if(plan&&gap<208&&(behind||dist(target,this.nearest(1-s,target))<57)){
             const play=this.choosePass(p,close);
             if(play?.type==='cutback'&&this.pass(p,empty(),play.q,play))return empty()
           }
@@ -1036,7 +1119,8 @@ const Football=(()=>{
           // A forward under pressure can get the shot away before the stepping back arrives.
           const extra=guard.back?(power?159:107):(power?76:43);
           const shootEarly=pressed&&central&&gap<BOX.depth+extra+skill*11;
-          const opportunity=gap<148+skill*26+(p.profile.shot-70)*.85||shootEarly||(gap<236&&close<39)||
+          const lateShot=p.role==='pivot'&&power&&central&&gap<260&&close>76;
+          const opportunity=lateShot||gap<148+skill*26+(p.profile.shot-70)*.85||shootEarly||(gap<236&&close<39)||
             (teammate&&central&&power&&gap<310);
           if(opportunity&&(!plan||gap<this.shootingRange(p,plan,power))){
             const aim=this.random()<.35+skill*.21?(this.rosters[1-s][0].y>M?-1:1):0;
@@ -1088,12 +1172,18 @@ const Football=(()=>{
             return go(spot.x,spot.y,6)
           }
           // Meet an incoming pass at the receiving end, not at its current position.
+          // A winger pressing in midfield cuts in from the inside. Save the
+          // sprint for a loose touch instead of charging into the receiver.
+          if(p.role==='wing'&&!plan.urgent&&Math.abs(b.ty-M)>110){
+            return go(b.tx-dir*29,b.ty+(M-b.ty)*.24)
+          }
           if((p.back||plan.urgent)&&dist(p,{x:b.tx,y:b.ty})>65)this.dash(p);
           return go(b.tx,b.ty)
         }
         const task=plan.jobs.get(p);
         if(task){
-          if(dist(p,task)>94&&(p===plan.cover&&plan.urgent||task.runner?.dash))this.dash(p);
+          if(dist(p,task)>94&&(p===plan.cover&&plan.urgent||task.runner?.dash||
+            p.role==='pivot'&&(p.x-task.x)*dir>135))this.dash(p);
           return go(task.x,task.y,task.runner?15:task.type==='zone'?56:33)
         }
       }else if((held||b.target)?.team!==s&&this.chasers[s]===p){
@@ -1104,7 +1194,11 @@ const Football=(()=>{
       const advance=(b.x-W/2)*dir,attacking=(held||b.last)?.team===s;
       const wide=Math.abs(p.lane)>H*.25;
       let tx,spread;
-      if(p.role==='back'){
+      if(p.role==='pivot'){
+        const zone=this.backZone(p,goalDistance(s,b.x),b.y);
+        if(!attacking&&(p.x-zone.x)*dir>145)this.dash(p);
+        return go(zone.x,zone.y,38)
+      }else if(p.role==='back'){
         if(!attacking){
           const zone=this.backZone(p,goalDistance(s,b.x),b.y);
           return go(zone.x,zone.y,56)
@@ -1125,6 +1219,7 @@ const Football=(()=>{
       return go(s?W-tx:tx,clamp(ty,26,H-26))
     }
     move(p,cmd,dt,manual){
+      const {H}=this;
       if(p.feint)this.moveFeint(p,dt);
       else if(!p.stun&&!p.slide){
         const skill=this.sides[p.team].human?1:this.difficulty;
@@ -1224,6 +1319,7 @@ const Football=(()=>{
       return clamp(handling,.12,.94)*b.rangeFactor*(1-.58*b.corner)*(1-.36*stretch)
     }
     keeperContact(p){
+      const {M}=this;
       const b=this.ball,dir=direction(b.last.team);
       p.dive=0;p.dir=-dir;
       // Roll only once, after the keeper has physically reached the incoming ball.
@@ -1275,6 +1371,7 @@ const Football=(()=>{
       }
     }
     crossedLine(){
+      const {M}=this;
       const b=this.ball;
       if(b.x>=-RADIUS&&b.x<=W+RADIUS||Math.abs(b.y-M)>=POST||b.z>=BAR)return false;
       this.scorer=b.x>W?0:1;this.sides[this.scorer].goals++;
@@ -1319,6 +1416,7 @@ const Football=(()=>{
       }
     }
     freeBall(dt){
+      const {H,M}=this;
       const b=this.ball,{x,y,z}=b;
       let landed=false;
       b.age+=dt;b.x+=dt*b.vx;
@@ -1353,6 +1451,7 @@ const Football=(()=>{
       this.intercept()
     }
     tick(dt,input=empty()){
+      const {H}=this;
       if(this.phase==='end')return;
       if(this.freeze>0){this.freeze=Math.max(0,this.freeze-dt);return}
       if(this.phase!=='play'){
@@ -1422,6 +1521,6 @@ const Football=(()=>{
     }
     end(){this.phase='end';this.notify('end')}
   }
-  return {Match,clubs,rosterFor,uniforms,W,H,M,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,STREAK_TIME,STREAK_BOOST,RADIUS,clamp,slideReach};
+  return {Match,clubs,rosterFor,uniforms,W,H:WIDTH,M:WIDTH/2,POST,BAR,BOX,STRIKER,SPRINT,COOLDOWN,FEINT,FEINT_CD,FEINT_MAX,DRIVE,SPECIAL,RULES,MARKED,STREAK_TIME,STREAK_BOOST,RADIUS,clamp,slideReach};
 })();
 if(typeof module!=='undefined')module.exports=Football;

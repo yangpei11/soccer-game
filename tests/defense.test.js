@@ -125,11 +125,11 @@ test('a player closing at an angle aims ahead of the run, not at the dribbler’
   assert.ok(press.vy>0&&press.vx<0);
 });
 
-// Both wide midfielders have recovered to the flanks of the two centre-backs.
+// Archived 2-2-2 matches. Both wide midfielders have recovered to the flanks of the two centre-backs.
 function counter({team=1,lane=0,depth=650}={}){
-  const m=new Match({random:()=>.5}),dir=team?1:-1;
+  const m=new Match({rules:9,random:()=>.5}),dir=team?1:-1;
   m.phase='play';
-  const at=(p,d,y,v=0)=>Object.assign(p,{x:team?W-d:d,y:M+y,vx:v*dir,vy:0,immune:0});
+  const at=(p,d,y,v=0)=>Object.assign(p,{x:team?W-d:d,y:m.M+y,vx:v*dir,vy:0,immune:0});
   const r=m.rosters[team],backs=r.slice(1,5);
   for(const p of backs)at(p,p.role==='mid'?417:360,p.lane);
   for(const p of r.slice(5))at(p,depth+220,p.lane);
@@ -162,7 +162,7 @@ test('an open break down either side draws only the near wide midfielder out bef
     assert.equal(plan.press,near);assert.equal(plan.urgent,false);
     assert.equal(plan.jobs.get(far).type,'zone');
     assert.ok(change(near)>12);assert.ok(Math.abs(change(far))<3);
-    assert.ok(Math.abs(far.y-M)<Math.abs(far.lane)-10)
+    assert.ok(Math.abs(far.y-m.M)<Math.abs(far.lane)-10)
   }
 });
 

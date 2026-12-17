@@ -4,15 +4,15 @@ const assert=require('node:assert/strict');
 const {Match,clubs,rosterFor,STRIKER,M,DRIVE,slideReach}=require('../match');
 const still={x:0,y:0};
 
-test('each club has seven distinct players and the preview matches both teams after kickoff',()=>{
+test('each club has eight distinct players and the preview matches both teams after kickoff',()=>{
   const names=new Set();
   for(let i=0;i<clubs.length;i++){
     const m=new Match({teams:[i,(i+1)%clubs.length]});
     const profiles=m.players.map(p=>p.profile);
     for(const [side,team] of m.rosters.entries()){
       assert.deepEqual(team.map(p=>p.profile),rosterFor(m.clubs[side],side));
-      assert.equal(new Set(team.map(p=>p.profile.number)).size,7);
-      assert.equal(new Set(team.map(p=>p.profile.style)).size,7);
+      assert.equal(new Set(team.map(p=>p.profile.number)).size,8);
+      assert.equal(new Set(team.map(p=>p.profile.style)).size,8);
       for(const {id,profile:p} of team){
         if(!side)names.add(p.name);
         const ratings=id?[p.pace,p.shot,p.pass,p.dribble,p.press,p.defense]:[p.pace,p.pass,p.defense];
@@ -27,7 +27,7 @@ test('each club has seven distinct players and the preview matches both teams af
     m.kickoff(1);
     m.players.forEach((p,j)=>assert.equal(p.profile,profiles[j]))
   }
-  assert.equal(clubs.length,20);assert.equal(names.size,140)
+  assert.equal(clubs.length,20);assert.equal(names.size,160)
 });
 
 test('pace affects both running and sprinting, independent of who controls the player',()=>{
