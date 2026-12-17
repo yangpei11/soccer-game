@@ -355,7 +355,7 @@
     const rows=[['W A S D','移动','也可用方向键'],['J','射门 / 铲球','上下瞄准球门两角'],['K','传球 / 传中','方向键选队友'],['Space','要球','队友持球时按'],['L','冲刺 '+SPRINT+' 秒','点按一次，冷却 '+COOLDOWN+' 秒'],['I','假动作 × '+FEINT_MAX,'每 '+FEINT_CD+' 秒恢复 1 次']];
     show('guide','操作指南','<div class="controls"><span>按键</span><b>动作</b><span>提示</span></div>'+
       rows.map(([a,b,c])=>'<div class="controls"><span>'+keys(a)+'</span><b>'+b+'</b><span>'+c+'</span></div>').join('')+
-      '<div class="rule">我方 9 号开球。你控制 <em>1P</em> 右边锋，从画面下方起步。见绿箭头按 <em>K</em> 传中。<br>队友传来高球时，提前点 <em>J</em> 凌空射门，可配合上、下键打两角。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
+      '<div class="rule">我方 9 号开球。你控制 <em>1P</em> 右边锋，从画面下方起步。见绿箭头按 <em>K</em> 传中。<br>高球飞来时提前点 <em>J</em> 凌空射门。门前威力最强，禁区外只有普通射门的威力。<br>按 <em>I</em> 自动找空当，配合上、下键选突破方向，向左加 I 拉球后撤。<br>用 <em>L 或 I</em> 连过不同对手，4 秒内续连。过 3 人射门威力 <em>+15%</em>。<br>按 <em>J</em> 到橙色松手（'+DRIVE+' 秒）大力抽射，满能量按到金色（'+SPECIAL+' 秒）放必杀。<br>冲刺射门威力 <em>+20%</em>，可叠加。按 <em>Esc</em> 暂停。</div>'+
       button('返回','back','action'))
   }
   function pause(){
@@ -469,7 +469,9 @@
     volleyCue.hidden=!volley;
     if(volley){
       const armed=shot.volleyAim!==null;
-      const cue=armed?'准备凌空射门':touch.hidden?'J　凌空射门':'点按「凌空」射门';
+      const bonus=match.volleyBonus(0,shot.tx,shot.ty);
+      const range=match.rules<9?'':bonus===1?' · 强力':bonus===0?' · 普通威力':' · 威力减弱';
+      const cue=(armed?'准备凌空射门':touch.hidden?'J　凌空射门':'点按「凌空」射门')+range;
       if(volleyCue.textContent!==cue)volleyCue.textContent=cue;
       volleyCue.classList.toggle('armed',armed)
     }

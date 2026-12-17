@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {Match,W,M,STRIKER}=require('../match');
+const {Match,W,M,BOX,STRIKER}=require('../match');
 const Season=require('../season');
 const dt=Season.dt,still={x:0,y:0};
 
@@ -22,6 +22,50 @@ function untilContact(m){
   for(let i=0;i<180&&!m.ball.owner&&!m.ball.shot;i++)m.tick(dt);
   return m.ball
 }
+function volleyAt(gap,{side=0,offset=0,rules,dash=false,aim=1}={}){
+  const m=new Match({rules,random:()=>.5}),b=m.ball,p=m.rosters[side][STRIKER];
+  for(const q of m.players)Object.assign(q,{x:W/2,y:25});
+  const x=side?gap:W-gap,y=M+offset;
+  Object.assign(p,{x:x+(side?10:-10),y,dash:dash?1:0});
+  Object.assign(b,{x,y,z:10,owner:null});
+  m.shoot(p,aim,false,true);
+  return m
+}
+
+test('volleys keep full pace and power near goal, then smoothly lose the bonus by the box line',()=>{
+  const speed=b=>Math.hypot(b.vx,b.vy);
+  const balls=[80,135,150,164.5,180,BOX.depth,360].map(gap=>volleyAt(gap).ball);
+  assert.deepEqual(balls.map(b=>Math.round(b.force)),[58,58,51,35,19,12,12]);
+  for(let i=2;i<=5;i++)assert.ok(speed(balls[i])<speed(balls[i-1]));
+  assert.ok(Math.abs(speed(balls[5])/speed(balls[0])-338/460)<1e-9);
+  assert.equal(volleyAt(164.5,{aim:-1}).ball.force,35);
+  assert.equal(volleyAt(360,{rules:8}).ball.force,58)
+});
+
+test('the other team and both flanks use the same volley distance, even on the end line',()=>{
+  for(const side of [0,1]){
+    assert.equal(volleyAt(115,{side}).ball.volleyBonus,1);
+    assert.equal(volleyAt(BOX.depth,{side}).ball.volleyBonus,0);
+    for(const offset of [-BOX.halfWidth,BOX.halfWidth]){
+      assert.equal(volleyAt(20,{side,offset}).ball.volleyBonus,0);
+      assert.ok(volleyAt(120,{side,offset:offset*.75}).ball.volleyBonus<.5)
+    }
+  }
+});
+
+test('a keeper can hold a distant sprint volley, parry a medium one and slide on a close one',()=>{
+  for(const gap of [105,164.5,250]){
+    const m=volleyAt(gap,{dash:gap===250}),keeper=m.rosters[1][0];
+    if(gap===250){
+      assert.equal(m.ball.force,12*1.2);
+      assert.equal(m.launch(m.rosters[1][2]),false)
+    }
+    m.attenuate(gap-30);m.keeperContact(keeper);
+    if(gap===105)assert.equal(m.block.keeper,keeper);
+    else if(gap===164.5)assert.ok(keeper.wait>0&&!m.block&&!m.ball.owner);
+    else assert.equal(m.ball.owner,keeper)
+  }
+});
 
 test('tapping J while a cross is in flight strikes it once at contact without a slide or a jump',()=>{
   for(const flank of [-1,1]){

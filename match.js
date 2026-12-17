@@ -147,7 +147,7 @@ const Football=(()=>{
   const PACE=.8;
   const SPRINT=2,COOLDOWN=4,BOOST=1.58,CALL_TIME=1.5;
   const FEINT=.4,FEINT_CD=3,FEINT_MAX=3,DRIVE=.24,SPECIAL=.62,RADIUS=7;
-  const RULES=8,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15;
+  const RULES=9,MARKED=.35,STREAK_TIME=4,STREAK_BOOST=.15,VOLLEY_FULL=135;
   const SLIDE=.34,BOOT=13,TOUCH=RADIUS+1.5;
   // In the plane of the pitch, the dribbler screens the ball if their body
   // lies between the challenger and the ball, within a body radius of the path.
@@ -171,7 +171,7 @@ const Football=(()=>{
   const timers=['slide','stun','tackleCD','kick','immune','wait','dive','decision','fooled','read'];
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
   const clearShot=()=>({shot:false,magic:null,tier:null,force:0,hits:0,dribbles:0,struck:null,shock:false,distance:0,reaction:0,diver:null,
-    pressure:0,rangeFactor:0,corner:0,lofted:false,volleyAim:null,pattern:null});
+    pressure:0,rangeFactor:0,corner:0,lofted:false,volleyAim:null,volleyBonus:0,pattern:null});
   function player(team,id){
     const [depth,offset,role]=slots[id],x=W*depth,y=H*offset;
     return {team,id,role,back:backStyles[id],home:x,lane:y,x:team?W-x:x,y:M+y,z:0,vx:0,vy:0,vz:0,dir:direction(team),run:0,
@@ -403,6 +403,14 @@ const Football=(()=>{
       const b=this.ball;
       return b.lofted&&b.target===this.hero&&!b.owner&&available(this.hero)
     }
+    volleyBonus(team,x,y){
+      if(this.rules<9)return 1;
+      // Measure from contact to the centre of the goal. A wide position by the
+      // end line is not necessarily close, and aiming at a corner costs nothing.
+      const wide=Math.abs(y-M),range=Math.hypot(goalDistance(1-team,x),wide);
+      const fade=(d,edge)=>(d-VOLLEY_FULL)/(edge-VOLLEY_FULL);
+      return 1-ease(Math.max(fade(range,BOX.depth),fade(wide,BOX.halfWidth)))
+    }
     tryVolley(p){
       const b=this.ball;
       if(!b.lofted||b.target!==p||b.z<4||b.vz>0||p.slide||p.stun||p.z)return false;
@@ -412,7 +420,7 @@ const Football=(()=>{
       }else{
         // Only attack clear crosses near goal. Leave room for a called return.
         const gap=goalDistance(1-p.team,p.x);
-        if(!b.crossing||p.role!=='forward'||gap>135||Math.abs(p.y-M)>90||
+        if(!b.crossing||p.role!=='forward'||gap>VOLLEY_FULL||Math.abs(p.y-M)>90||
           !p.team&&this.request>0||this.shotPressure(p)>=MARKED)return false;
         const keeper=this.rosters[1-p.team][0];
         aim=keeper.y+keeper.vy*.1>M?-1:1
@@ -437,12 +445,15 @@ const Football=(()=>{
       const target=M+y*(aim?45:33)*(1-.42*pressure)+(this.random()-.5)*spread;
       const charged=p.charge>=DRIVE;
       const name=magic?this.clubs[team].effect:null;
-      const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):(volley?460:charged?398:338)+(p.dash?37:0);
+      const volleyBonus=volley?this.volleyBonus(team,b.x,b.y):0;
+      const pace=volley?338+(460-338)*volleyBonus:charged?398:338;
+      const baseSpeed=magic?({fire:505,curve:534,bolt:620,star:485}[name]):pace+(p.dash?37:0);
       const speed=baseSpeed*(1+(shooting-75)*.002)*(1-.24*pressure);
       const tier=magic?'special':volley?'volley':charged?'drive':'normal';
       const dribbles=p===this.hero?this.streak.count:0;
       const boost=(p.dash?1.2:1)+(dribbles>=3?STREAK_BOOST:0);
-      const force=(magic?100:volley?58:charged?48:12)*(1+(shooting-98)*.004)*boost*(1-.44*pressure);
+      const power=magic?100:volley?12+(58-12)*volleyBonus:charged?48:12;
+      const force=power*(1+(shooting-98)*.004)*boost*(1-.44*pressure);
       p.dir=dir;
       // Strike at the real contact point, without a possession or immunity frame.
       if(volley)p.volley={dx:b.x-p.x,dy:b.y-p.y,z:b.z};
@@ -454,7 +465,7 @@ const Football=(()=>{
       // A cross-goal shot from the byline is still a close-range shot.
       const rangeFactor=this.rules===1?0:ease((Math.abs(gx-b.x)-175)/210);
       const corner=this.rules===1?0:ease((Math.abs(target-M)-30)/22);
-      Object.assign(b,{...clearShot(),shot:true,magic:name,tier,force,dribbles,hits:0,struck:new Set(),pressure,rangeFactor,corner,
+      Object.assign(b,{...clearShot(),shot:true,magic:name,tier,force,dribbles,hits:0,struck:new Set(),pressure,rangeFactor,corner,volleyBonus,
         reaction:this.keeperReaction(keeper,p),
         target:null,flight,endY:target,progress:0,travel:1});
       this.sides[team].shots++;
@@ -1325,7 +1336,8 @@ const Football=(()=>{
       }else{
         b.y+=dt*b.vy;b.z+=b.vz*dt;b.vz-=404*dt;
         if(b.z<0){b.lofted=false;b.z=0;b.vz=b.vz< -49?-b.vz*.33:0}
-        const drag=Math.exp(-(b.z?.09:(b.tier==='drive'||b.tier==='volley')?.61:1.08)*dt);
+        const turf=b.tier==='drive' ? .61 : b.tier==='volley' ? .61+(1.08-.61)*(1-b.volleyBonus) : 1.08;
+        const drag=Math.exp(-(b.z ? .09 : turf)*dt);
         b.vx*=drag;b.vy*=drag
       }
       if(b.shot)this.attenuate(Math.hypot(b.x-x,b.y-y,b.z-z));
